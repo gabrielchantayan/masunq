@@ -79,7 +79,8 @@
       revision: number;
       latest: boolean;
     }>()!,
-    links = $state.raw<{ revision: number; link: string }[]>([]);
+    followLatest = $state(true),
+    links = $state.raw<{ revision: number | null; link: string }[]>([]);
   const origin = location.origin,
     shared = location.pathname.startsWith("/s/"),
     controller = new AbortController();
@@ -111,7 +112,27 @@
     }, 2500);
   }
   async function copy(text: string) {
-    await navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Plain HTTP may lack the Clipboard API; permissions can also block it.
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.readOnly = true;
+      field.style.cssText = "position:fixed;opacity:0";
+      const previous = document.activeElement;
+      document.body.append(field);
+      try {
+        field.select();
+        if (!document.execCommand("copy")) throw Error("Copy blocked");
+      } catch {
+        window.prompt("Copy this text manually:", text);
+        return;
+      } finally {
+        field.remove();
+        if (previous instanceof HTMLElement) previous.focus();
+      }
+    }
     saved("Copied");
   }
   let viewRequest = 0,
@@ -296,6 +317,7 @@
   async function sharing() {
     const { id, title, revision } = current;
     snapshot = { id, title, revision, latest: revision === versions[0] };
+    followLatest = true;
     links = [];
     panel = "share";
     await loadLinks(snapshot);
@@ -308,7 +330,10 @@
   }
   async function publish() {
     const target = snapshot;
-    await api("/api/snapshots/" + target.id, { revision: target.revision });
+    await api("/api/snapshots/" + target.id, {
+      revision: target.revision,
+      follow_latest: followLatest,
+    });
     await loadLinks(target);
   }
   async function revoke(link: string) {
@@ -634,12 +659,12 @@
         <h2>Public links</h2>
         <strong>{snapshot.title} · v{snapshot.revision}</strong>
         <p>
-          Anyone with a link can view that snapshot and inspect its source.
-          Future edits stay private.
+          Anyone with a link can view the artifact and inspect its source.
+          Latest links include future edits.
         </p>
         {#each links as l}<div class="row">
             <a href={origin + "/s/" + l.link} target="_blank" rel="noreferrer">
-              View v{l.revision}
+              {l.revision === null ? "View latest" : `View v${l.revision}`}
             </a><button
               onclick={() => attempt(() => copy(origin + "/s/" + l.link))}
             >
@@ -647,9 +672,17 @@
             </button><button onclick={() => attempt(() => revoke(l.link))}>
               Revoke
             </button>
-          </div>{/each}<button
-          disabled={!snapshot.latest}
+          </div>{/each}
+        <label class="row">
+          <input type="checkbox" bind:checked={followLatest} disabled={!snapshot.latest} />
+          Always share the latest version
+        </label>
+        {#if !snapshot.latest}
+          <p>Switch to the latest version to create a link.</p>
+        {/if}
+        <button
           class="primary"
+          disabled={!snapshot.latest}
           onclick={() => attempt(publish)}
         >
           Create link

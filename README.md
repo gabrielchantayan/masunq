@@ -38,7 +38,7 @@ Compose listens on localhost. For another machine or a custom domain, see [Serve
 - **Preview and source.** Open an artifact, inspect its source or download the file. Interactive HTML runs in a sandbox. Include scripts, images and styles in the file rather than loading them from the web.
 - **Find work.** Search by title, switch between thumbnails and a list, or star an artifact. Favorites stay in the current browser.
 - **Revisions.** Ask one agent to draw a request flow and another to add the failure path. Use the revision menu to compare the two. If both edit the same revision, the second has to read the new version before saving.
-- **Sharing.** Artifacts start private. **Share → Create link** publishes a snapshot of the current version. Anyone with the link can inspect its source. Later edits stay private, and you can revoke the link.
+- **Sharing.** Artifacts start private. **Share → Create link** shares the latest version by default, including future edits. Uncheck **Always share the latest version** to pin the current version instead. Anyone with a link can inspect the source. Existing pinned links stay pinned, and you can revoke either kind of link.
 
 ### Live
 

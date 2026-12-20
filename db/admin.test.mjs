@@ -55,6 +55,68 @@ try {
   const owner = randomUUID();
   await register(p, "Set up owner", owner);
   assert.equal(new URL(p.url()).hash, "");
+  await click("Import");
+  await p.locator("input[type=file]").setInputFiles({
+    name: "Shared.html",
+    mimeType: "text/html",
+    buffer: Buffer.from("<p>Shared</p>"),
+  });
+  await click("Share");
+  await click("Create link");
+  const shared = await p.getByRole("link", { name: "View latest" }).getAttribute("href");
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  });
+  await click("Copy");
+  assert.equal(await p.evaluate(() => {
+    delete navigator.clipboard;
+    return navigator.clipboard.readText();
+  }), shared);
+  await p.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new DOMException("Denied"); };
+    document.execCommand = () => false;
+  });
+  const manual = p.waitForEvent("dialog");
+  const copying = click("Copy");
+  const dialog = await manual;
+  assert.equal(dialog.defaultValue(), shared);
+  await dialog.dismiss();
+  await copying;
+  await p.getByLabel("Always share the latest version").uncheck();
+  await click("Create link");
+  await p.getByRole("link", { name: "View v1" }).waitFor();
+  const id = new URL(p.url()).pathname.split("/").at(-1);
+  const update = await p.request.post(url + "/api/tools", {
+    headers: { "X-Masunq": "1", Origin: url, Accept: "application/json, text/event-stream" },
+    data: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "update_artifact",
+        arguments: { id, revision: 1, title: "Revised", body: "<p>Revised</p>" },
+      },
+    },
+  });
+  assert.equal(update.status(), 200);
+  const { result } = await update.json();
+  assert.equal(JSON.parse(result.content[0].text).revision, 2);
+  await p.reload();
+  const revision = p.getByLabel("Revision", { exact: true });
+  await revision.selectOption("1");
+  await p.getByText("Shared.html", { exact: true }).waitFor();
+  await click("Share");
+  await p.getByText("Shared.html · v1").waitFor();
+  const createLink = p.getByRole("button", { name: "Create link" });
+  assert(await createLink.isDisabled(), "Historical revisions must not create links");
+  await p.getByText(/Switch to the latest version/).waitFor();
+  await click("Close");
+  await revision.selectOption("2");
+  await p.getByText("Revised", { exact: true }).waitFor();
+  await click("Share");
+  assert(await createLink.isEnabled());
+  assert(await p.getByLabel("Always share the latest version").isChecked());
+  await p.reload();
   await click("Settings");
   const section = (name) => p.getByRole("link", { name, exact: true }).click();
   await section("Users");

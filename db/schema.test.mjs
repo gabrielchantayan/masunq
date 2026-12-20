@@ -90,6 +90,7 @@ test('only the owner can publish a chosen revision or revoke its frozen public l
   const publish = actor => value('select publish_snapshot($1,$2,1) as result', actor, id);
   assert.equal(await publish(other), null);
   const token = await publish(owner);
+  await pool.query(await readFile('sharing.sql', 'utf8'));
   const snapshot = () => rows('select * from read_snapshot($1)', token);
   const revoke = actor => value('select revoke_snapshot($1,$2) as result', actor, token);
   assert.equal(await edit(owner, id, 'private'), 2);

@@ -297,6 +297,18 @@ try {
   const { link } = await share.json();
   const path = "/api/public/" + link;
   assert.equal((await (await fetch(url + path)).json()).body, "Revised");
+  const latest = { revision: 2, follow_latest: true };
+  await status(request(`/api/snapshots/${id}`, browserB, latest), 409);
+  const liveLink = await (await request(`/api/snapshots/${id}`, browserA, latest)).json();
+  const livePath = "/api/public/" + liveLink.link;
+  await call(a, "update_artifact", { ...edit, revision: 2, title: "Next", body: "Third" });
+  assert.deepEqual(await (await fetch(url + livePath)).json(), {
+    title: "Next", body: "Third", revision: 3,
+  });
+  assert.equal((await (await fetch(url + path)).json()).body, "Revised");
+  await status(remove(livePath, browserB), 404);
+  await status(remove(livePath, browserA), 204);
+  await status(fetch(url + livePath), 404);
   await status(remove(path, browserB), 404);
   await status(remove(path, browserA), 204);
   await status(fetch(url + path), 404);

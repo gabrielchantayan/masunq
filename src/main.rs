@@ -118,6 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("instance_owner", include_str!("../db/identity.sql")),
         ("accounts", include_str!("../db/accounts.sql")),
         ("activity", include_str!("../db/live.sql")),
+        ("snapshots_by_artifact", include_str!("../db/sharing.sql")),
     ] {
         if sqlx::query_scalar::<_, bool>("select to_regclass($1) is null")
             .bind(table)

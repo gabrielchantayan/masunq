@@ -16,6 +16,8 @@ pub async fn index() -> Result<Html<String>, Status> {
 #[derive(serde::Deserialize)]
 pub struct Publish {
     revision: i32,
+    #[serde(default)]
+    follow_latest: bool,
 }
 pub async fn publish(
     State(app): State<App>,
@@ -23,13 +25,18 @@ pub async fn publish(
     Path(id): Path<Uuid>,
     Json(p): Json<Publish>,
 ) -> Result<Json<Value>, Status> {
-    let link: Option<Uuid> = sqlx::query_scalar("select publish_snapshot($1,$2,$3)")
-        .bind(app.actor(&h).await?)
-        .bind(id)
-        .bind(p.revision)
-        .fetch_one(&app.db)
-        .await
-        .map_err(internal)?;
+    let actor = app.actor(&h).await?;
+    let query = if p.follow_latest {
+        sqlx::query_scalar("select publish_latest($1,$2)")
+            .bind(actor)
+            .bind(id)
+    } else {
+        sqlx::query_scalar("select publish_snapshot($1,$2,$3)")
+            .bind(actor)
+            .bind(id)
+            .bind(p.revision)
+    };
+    let link: Option<Uuid> = query.fetch_one(&app.db).await.map_err(internal)?;
     Ok(Json(json!({"link":link.ok_or(Status::CONFLICT)?})))
 }
 pub async fn public(State(app): State<App>, Path(link): Path<Uuid>) -> Result<Json<Value>, Status> {
