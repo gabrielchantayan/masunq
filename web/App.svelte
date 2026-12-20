@@ -21,6 +21,7 @@
     BookOpen,
     SwatchBook,
   } from "@lucide/svelte";
+  import Connections from "./Connections.svelte";
   import Frame from "./Frame.svelte";
   import { api, tool, subscribe } from "./api";
   import { examples } from "./examples";
@@ -28,7 +29,9 @@
   type Style = { id?: string; name: string; markdown: string; mine?: boolean };
   let mode = $state("loading"),
     token = $state(""),
-    invite = $state(""),
+    invite = $state(
+      new URLSearchParams(location.hash.slice(1)).get("invite") || "",
+    ),
     me = $state(""),
     error = $state(""),
     notice = $state(""),
@@ -178,6 +181,7 @@
         const user = await api("/api/users", invite ? { invite } : {});
         token = user.token;
       }
+      if (invite) history.replaceState({}, "", location.pathname);
       localStorage.setItem("masunq", token.trim());
       if (demo) {
         for (const { title, body } of [...examples].reverse())
@@ -284,7 +288,12 @@
   }
 </script>
 
-<svelte:window onkeydown={shortcut} />
+<svelte:window
+  onkeydown={shortcut}
+  onstorage={(e) => {
+    if (e.key === "masunq" || e.key === null) location.reload();
+  }}
+/>
 <div class={["shell", { light }]}>
   <header>
     <div class="brand">
@@ -358,8 +367,7 @@
   />
   <main class={{ wide: mode === "viewer" }}>
     {#if mode === "signin"}<section class="login">
-        <small>PERSONAL WORKSPACE</small>
-        <h1>{busy ? "Opening library…" : "Welcome to Masunq"}</h1>
+        <h1>{busy ? "Opening library…" : "Sign in"}</h1>
         {#if !busy}<p>
             Enter your access key, or leave it blank to create a workspace.
           </p>
@@ -560,28 +568,7 @@
         <button class="close" aria-label="Close" onclick={() => (panel = "")}>
           <X />
         </button>
-        {#if panel === "settings"}<h2>Connections</h2>
-          <code>{origin}/mcp</code>
-          <p>
-            Save your access key before signing out.
-          </p>
-          <button
-            class="primary"
-            onclick={() => attempt(() => copy(localStorage.masunq))}
-          >
-            Copy access key
-          </button><button onclick={() => attempt(() => copy(me))}>
-            Copy user ID
-          </button>
-          <hr />
-          <button
-            onclick={() => {
-              localStorage.removeItem("masunq");
-              location.assign("/");
-            }}
-          >
-            Sign out
-          </button>
+        {#if panel === "settings"}<Connections {me} {copy} {attempt} />
         {:else}<h2>Public links</h2>
           <strong>{snapshot.title} · v{snapshot.revision}</strong>
           <p>

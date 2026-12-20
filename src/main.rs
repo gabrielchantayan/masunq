@@ -1,3 +1,4 @@
+mod identity;
 mod tools;
 mod web;
 use axum::{
@@ -28,13 +29,15 @@ fn internal(error: sqlx::Error) -> Status {
     eprintln!("Database error: {error}");
     Status::INTERNAL_SERVER_ERROR
 }
+fn bearer(h: &HeaderMap) -> Result<&str, Status> {
+    h.get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .ok_or(Status::UNAUTHORIZED)
+}
 impl App {
     async fn actor(&self, h: &HeaderMap) -> Result<Uuid, Status> {
-        let token = h
-            .get("authorization")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.strip_prefix("Bearer "))
-            .ok_or(Status::UNAUTHORIZED)?;
+        let token = bearer(h)?;
         sqlx::query_scalar("select actor from credentials where digest=sha256($1)")
             .bind(token.as_bytes())
             .fetch_optional(&self.db)
@@ -62,6 +65,13 @@ async fn signup(
     let mut tx = app.db.begin().await.map_err(internal)?;
     let id = Uuid::new_v4();
     let token = Uuid::new_v4().to_string();
+    if let Some(invite) = input.invite {
+        sqlx::query("delete from invitations where token=$1 and expires<=now()")
+            .bind(invite)
+            .execute(&mut *tx)
+            .await
+            .map_err(internal)?;
+    }
     if !sqlx::query_scalar::<_, bool>("select register_user($1,$2)")
         .bind(id)
         .bind(input.invite)
@@ -81,11 +91,15 @@ async fn signup(
     Ok((Status::CREATED, Json(json!({"id":id,"token":token}))))
 }
 async fn mcp(State(app): State<App>, req: Request) -> Result<Response, Status> {
-    let actor = app.actor(req.headers()).await?;
+    let actor = app.mcp_actor(req.headers()).await?;
+    let mut config = StreamableHttpServerConfig::default();
+    if let Ok(host) = env::var("MASUNQ_HOST") {
+        config.allowed_hosts.push(host);
+    }
     let service = StreamableHttpService::new(
         move || Ok(tools::Workspace::new(app.clone(), actor)),
         LocalSessionManager::default().into(),
-        StreamableHttpServerConfig::default()
+        config
             .with_legacy_session_mode(false)
             .with_json_response(true),
     );
@@ -132,6 +146,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (table, ddl) in [
         ("registration", include_str!("../db/schema.sql")),
         ("credentials", include_str!("../db/workspace.sql")),
+        ("instance_owner", include_str!("../db/identity.sql")),
     ] {
         if sqlx::query_scalar::<_, bool>("select to_regclass($1) is null")
             .bind(table)
@@ -141,6 +156,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             sqlx::raw_sql(ddl).execute(&mut *tx).await?;
         }
     }
+    identity::configure(&mut tx, env::var("MASUNQ_ADMIN_KEY").ok()).await?;
     if let Ok(mode) = env::var("REGISTRATION_MODE") {
         sqlx::query("update registration set mode=$1")
             .bind(mode)
@@ -154,6 +170,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/s/{link}", get(web::index))
         .route("/a/{id}", get(web::index))
         .route("/api/me", get(web::me))
+        .route("/api/admin", get(identity::settings).post(identity::policy))
+        .route("/api/admin/invites", post(identity::invite))
+        .route(
+            "/api/admin/invites/{id}",
+            axum::routing::delete(identity::cancel),
+        )
+        .route("/api/agents", get(identity::agents).post(identity::create))
+        .route("/api/agents/{id}", axum::routing::delete(identity::revoke))
         .route("/api/snapshots/{id}", get(web::links).post(web::publish))
         .route("/api/public/{link}", get(web::public).delete(web::revoke))
         .route("/api/styles/{id}/share", post(web::share))

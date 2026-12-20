@@ -10,6 +10,15 @@ try {
 } catch (e) {
   if (e.code !== "EEXIST") throw e;
 }
+try {
+  await writeFile(`${dir}/admin-key`, randomUUID(), {
+    flag: "wx",
+    mode: 0o600,
+  });
+} catch (e) {
+  if (e.code !== "EEXIST") throw e;
+}
+const admin = await readFile(`${dir}/admin-key`, "utf8");
 const password = await readFile(`${dir}/password`, "utf8");
 const db = new EmbeddedPostgres({
   databaseDir: `${dir}/data`,
@@ -18,11 +27,13 @@ const db = new EmbeddedPostgres({
   persistent: true,
   postgresFlags: ["-c", "listen_addresses=", "-k", dir],
 });
+let fresh = false;
 try {
   await access(`${dir}/data/PG_VERSION`);
 } catch (e) {
   if (e.code !== "ENOENT") throw e;
   await db.initialise();
+  fresh = true;
 }
 await db.start();
 try {
@@ -31,8 +42,10 @@ try {
     env: {
       ...process.env,
       DATABASE_URL: `postgres://postgres:${password}@localhost/postgres?host=${encodeURIComponent(dir)}`,
-      REGISTRATION_MODE: "open",
-      BIND: "127.0.0.1:18181",
+      MASUNQ_ADMIN_KEY: admin,
+      REGISTRATION_MODE:
+        process.env.REGISTRATION_MODE ?? (fresh ? "open" : undefined),
+      BIND: `127.0.0.1:${process.env.MASUNQ_DEV_PORT || 18181}`,
     },
   });
   for (const sig of ["SIGTERM", "SIGINT"])

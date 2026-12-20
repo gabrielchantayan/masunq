@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: masunq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "masunq", "-d", "masunq"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://masunq:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/masunq
+      BIND: 0.0.0.0:8181
+      MASUNQ_ADMIN_KEY: ${MASUNQ_ADMIN_KEY:?Set MASUNQ_ADMIN_KEY}
+      MASUNQ_HOST: ${MASUNQ_HOST:-localhost}
+      REGISTRATION_MODE:
+    ports:
+      - "127.0.0.1:8181:8181"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8181/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  pgdata:

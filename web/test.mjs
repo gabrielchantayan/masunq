@@ -9,6 +9,17 @@ try {
   await page.goto("http://127.0.0.1:18181/?demo");
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
+  await click("Connections");
+  await page.getByLabel("Agent name").fill("Studio");
+  await click("Create key");
+  await page.getByText("Copy agent key").waitFor();
+  await click("Done");
+  await click("Revoke");
+  await page.getByText("Studio", { exact: true }).waitFor({ state: "hidden" });
+  await click("Close");
+  await click("Styles");
+  await click("Spearmint");
+  assert.match(await page.locator("textarea").inputValue(), /#c2c9ab/);
   await click("Styles");
   await click("Workbench");
   await page.locator("textarea").fill("# Revised instructions");
@@ -22,13 +33,11 @@ try {
   );
   await click("Library");
   await click("Import");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "Test.html",
-      mimeType: "text/html",
-      buffer: Buffer.from("<h1>Local</h1>"),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "Test.html",
+    mimeType: "text/html",
+    buffer: Buffer.from("<h1>Local</h1>"),
+  });
   await page
     .frameLocator('iframe[title="Test.html"]')
     .getByText("Local")
@@ -56,26 +65,27 @@ try {
   await page.getByText("Connected", { exact: true }).waitFor();
   await page.getByText("Test.html", { exact: true }).waitFor();
   await click("Share");
-  const create = (title) => page.evaluate(async (title) => {
-    const r = await fetch("/mcp", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        Authorization: `Bearer ${localStorage.masunq}`,
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 8,
-        method: "tools/call",
-        params: {
-          name: "create_artifact",
-          arguments: { title, body: "<h1>From agent</h1>" },
+  const create = (title) =>
+    page.evaluate(async (title) => {
+      const r = await fetch("/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${localStorage.masunq}`,
         },
-      }),
-    });
-    return JSON.parse((await r.json()).result.content[0].text).id;
-  }, title);
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 8,
+          method: "tools/call",
+          params: {
+            name: "create_artifact",
+            arguments: { title, body: "<h1>From agent</h1>" },
+          },
+        }),
+      });
+      return JSON.parse((await r.json()).result.content[0].text).id;
+    }, title);
   assert(await create("External update"));
   await page
     .frameLocator('iframe[title="External update"]')
@@ -91,7 +101,9 @@ try {
     .getByText("Local")
     .waitFor({ timeout: 4000 });
   await click("Revoke");
-  await page.getByRole("button", { name: "Revoke" }).waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", { name: "Revoke" })
+    .waitFor({ state: "hidden" });
   await guest.reload();
   await guest.getByText("Link unavailable").waitFor({ timeout: 4000 });
   await click("Close");

@@ -23,7 +23,10 @@ export async function api(
           401: "Access key not recognized",
           403: "Registration closed or invitation invalid",
           404: "Not found",
-          409: "Revision changed. Reopen the latest version.",
+          409:
+            path === "/api/agents"
+              ? "Agent name already in use"
+              : "Revision changed. Reopen the latest version.",
         } as Record<number, string>
       )[r.status] || `Request failed (${r.status})`,
     );

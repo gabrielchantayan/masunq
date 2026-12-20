@@ -14,6 +14,7 @@ const db = new EmbeddedPostgres({
   onLog() {},
 });
 let server;
+const admin = randomUUID();
 try {
   await db.initialise();
   await db.start();
@@ -23,7 +24,7 @@ try {
       ...process.env,
       DATABASE_URL: `postgres://postgres:${password}@localhost/postgres?host=${encodeURIComponent(dir)}`,
       BIND: "127.0.0.1:0",
-      REGISTRATION_MODE: "open",
+      MASUNQ_ADMIN_KEY: admin,
     },
   });
   const url = String(
@@ -49,6 +50,13 @@ try {
     assert.equal(r.status, 201);
     return r.json();
   };
+  const policy = async (mode) => request("/api/admin", admin, { mode });
+  assert.equal((await request("/api/users", "", {})).status, 403);
+  assert.equal((await policy("invite-only")).status, 204);
+  const invite = await (await request("/api/admin/invites", admin, {})).json();
+  assert.equal((await request("/api/users", "", invite)).status, 201);
+  assert.equal((await request("/api/users", "", invite)).status, 403);
+  assert.equal((await policy("open")).status, 204);
   const a = await signup(),
     b = await signup();
   assert.equal((await request("/mcp", "bad", {})).status, 401);
@@ -77,6 +85,27 @@ try {
     if (r.isError) throw Error(r.content[0].text);
     return JSON.parse(r.content[0].text);
   };
+  assert.equal(
+    (await request("/api/admin", a.token, { mode: "closed" })).status,
+    403,
+  );
+  const agent = await (
+    await request("/api/agents", a.token, { name: "Notebook" })
+  ).json();
+  assert.equal((await request("/api/me", agent.token)).status, 401);
+  assert.equal(
+    (await request("/api/agents", agent.token, { name: "child" })).status,
+    401,
+  );
+  assert.deepEqual(await call(agent, "list_styles"), []);
+  const drop = (key) =>
+    fetch(`${url}/api/agents/${agent.id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}` },
+    });
+  assert.equal((await drop(b.token)).status, 404);
+  assert.equal((await drop(a.token)).status, 204);
+  assert.equal((await request("/mcp", agent.token, {})).status, 401);
   const events = await request("/api/events", a.token);
   const reader = events.body.getReader();
   const doc = { title: "Private", body: "<h1>Hello</h1>" };
