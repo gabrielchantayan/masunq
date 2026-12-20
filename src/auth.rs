@@ -28,7 +28,7 @@ pub async fn protect(State(app): State<App>, req: Request, next: Next) -> Result
         .parse::<axum::http::uri::Authority>()
         .map_err(|_| Status::BAD_REQUEST)?;
     let local = matches!(authority.host(), "localhost" | "127.0.0.1" | "[::1]");
-    if !(local || app.host.as_deref() == Some(authority.host())) {
+    if !(local || app.host.as_deref() == Some(authority.host()) || app.is_lan(h)) {
         return Err(Status::FORBIDDEN);
     }
     if req.method() != axum::http::Method::GET && req.uri().path().starts_with("/api/") {
@@ -38,7 +38,7 @@ pub async fn protect(State(app): State<App>, req: Request, next: Next) -> Result
         if let Some(origin) = h.get(header::ORIGIN) {
             let expected = format!(
                 "{}://{host}",
-                if local && !app.secure {
+                if !app.secure || app.is_lan(h) {
                     "http"
                 } else {
                     "https"
@@ -69,9 +69,15 @@ impl App {
             .map_err(internal)?
             .ok_or(Status::UNAUTHORIZED)
     }
-    fn cookie(&self, value: &str, ttl: Option<i32>) -> String {
+    fn is_lan(&self, h: &HeaderMap) -> bool {
+        self.lan_host.as_deref().is_some_and(|lan| {
+            h.get(header::HOST)
+                .is_some_and(|host| host.as_bytes().eq_ignore_ascii_case(lan.as_bytes()))
+        })
+    }
+    fn cookie(&self, h: &HeaderMap, value: &str, ttl: Option<i32>) -> String {
         let mut s = format!("masunq_session={value}; Path=/; HttpOnly; SameSite=Strict");
-        if self.secure {
+        if self.secure && !self.is_lan(h) {
             s.push_str("; Secure")
         }
         if let Some(seconds) = ttl {
@@ -107,7 +113,7 @@ impl App {
             status,
             [(
                 header::SET_COOKIE,
-                self.cookie(&token, remember.then_some(ttl)),
+                self.cookie(h, &token, remember.then_some(ttl)),
             )],
             Json(json!({"id":actor})),
         )
@@ -290,10 +296,10 @@ pub async fn dummy() -> String {
         .await
         .expect("initialize Argon2id")
 }
-fn clear(app: &App) -> Response {
+fn clear(app: &App, h: &HeaderMap) -> Response {
     (
         Status::NO_CONTENT,
-        [(header::SET_COOKIE, app.cookie("", Some(0)))],
+        [(header::SET_COOKIE, app.cookie(h, "", Some(0)))],
     )
         .into_response()
 }
@@ -315,7 +321,7 @@ pub async fn logout(
         .execute(&app.db)
         .await
         .map_err(internal)?;
-    Ok(clear(&app))
+    Ok(clear(&app, &h))
 }
 pub async fn sessions(State(app): State<App>, h: HeaderMap) -> Result<Json<Vec<Value>>> {
     let id = app.actor(&h).await?;
@@ -396,5 +402,5 @@ pub async fn password(
         .await
         .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
-    Ok(clear(&app))
+    Ok(clear(&app, &h))
 }

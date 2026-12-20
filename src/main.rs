@@ -26,6 +26,7 @@ use uuid::Uuid;
 struct App {
     db: PgPool,
     host: Option<String>,
+    lan_host: Option<String>,
     secure: bool,
     dummy: String,
     events: broadcast::Sender<(Uuid, Uuid)>,
@@ -62,9 +63,9 @@ async fn mcp(State(app): State<App>, req: Request) -> Result<Response, Status> {
         (owner, Some((id, name)))
     };
     let mut config = StreamableHttpServerConfig::default();
-    if let Some(host) = app.host.clone() {
-        config.allowed_hosts.push(host);
-    }
+    config
+        .allowed_hosts
+        .extend(app.host.iter().chain(&app.lan_host).cloned());
     let service = StreamableHttpService::new(
         move || Ok(tools::Workspace::new(app.clone(), actor, agent.clone())),
         LocalSessionManager::default().into(),
@@ -107,6 +108,25 @@ async fn starters() -> Json<Value> {
 }
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let host = env::var("MASUNQ_HOST").ok();
+    let secure = host
+        .as_deref()
+        .is_some_and(|h| !matches!(h, "localhost" | "127.0.0.1" | "[::1]"));
+    let lan_host = env::var("MASUNQ_LAN_HOST").ok().filter(|s| !s.is_empty());
+    if lan_host.as_deref().is_some_and(|lan| {
+        lan.split('.').any(|label| {
+            label.is_empty()
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        }) || host
+            .as_deref()
+            .is_some_and(|h| h.trim_end_matches('.').eq_ignore_ascii_case(lan))
+    }) {
+        return Err("MASUNQ_LAN_HOST must be a hostname distinct from MASUNQ_HOST".into());
+    }
     let db = PgPool::connect(&env::var("DATABASE_URL")?).await?;
     let mut tx = db.begin().await?;
     sqlx::query("select pg_advisory_xact_lock(6392747)")
@@ -135,13 +155,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await?;
     }
     tx.commit().await?;
-    let host = env::var("MASUNQ_HOST").ok();
-    let secure = host
-        .as_deref()
-        .is_some_and(|h| !matches!(h, "localhost" | "127.0.0.1" | "[::1]"));
     let app = App {
         db,
         host,
+        lan_host,
         secure,
         dummy: auth::dummy().await,
         events: broadcast::channel(128).0,

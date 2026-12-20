@@ -23,4 +23,6 @@ Leave `REGISTRATION_MODE` unset in both `.env` and your shell for admin UI contr
 
 For remote access use an HTTPS reverse proxy with a dedicated hostname. Set `MASUNQ_HOST` to that hostname, preserve Host including any nonstandard port, disable buffering on `/api/events`, and limit request rates for signups and login. A non-loopback hostname enables Secure cookies. Keep registration closed or invite-only for private installations. The preview uses a sandboxed iframe. Do not use this build as an unrestricted public host for untrusted active content.
 
+For an additional HTTP hostname on a trusted LAN only, set `MASUNQ_LAN_HOST=studio.home` and preserve that exact Host at the proxy (default HTTP port). Leave it unset to disable LAN access. Use a different name from `MASUNQ_HOST`. Restrict the LAN route to your private network: HTTP exposes passwords and session cookies to anyone who can intercept traffic. The public HTTPS hostname still uses Secure cookies.
+
 Run `docker compose down` to stop. The `pgdata` volume survives; `down -v` deletes it. Start again with `docker compose up --build --wait`.

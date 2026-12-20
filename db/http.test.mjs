@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
 import { once } from "node:events";
 import EmbeddedPostgres from "embedded-postgres";
 const dir = await mkdtemp(`${process.cwd()}/.pg-`),
@@ -24,6 +25,8 @@ try {
       DATABASE_URL: `postgres://postgres:${password}@localhost/postgres?host=${encodeURIComponent(dir)}`,
       BIND: "127.0.0.1:0",
       REGISTRATION_MODE: undefined,
+      MASUNQ_HOST: "studio.example",
+      MASUNQ_LAN_HOST: "studio.home",
     },
   });
   const url = String(
@@ -104,6 +107,42 @@ try {
   const a = await issue(browserA, "Alice"),
     b = await issue(browserB, "Bob");
   const list = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} };
+  // Send the reverse proxy's Host header over the disposable loopback socket.
+  async function proxied(host, origin, path, data, cookie) {
+    const req = httpRequest(url + path, {
+      method: "POST",
+      headers: {
+        Host: host, Origin: origin, "X-Masunq": "1",
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...(cookie && { Cookie: cookie }),
+      },
+    });
+    req.end(JSON.stringify(data));
+    const [res] = await once(req, "response");
+    res.resume();
+    return res;
+  }
+  for (const origin of ["http://studio.home", "https://studio.example"]) {
+    const { host, protocol } = new URL(origin);
+    const login = await proxied(host, origin, "/api/login", setup);
+    assert.equal(login.statusCode, 200, origin);
+    const session = login.headers["set-cookie"][0];
+    assert.equal(session.includes("; Secure"), protocol === "https:");
+    const cookie = session.split(";")[0];
+    const tools = await proxied(host, origin, "/api/tools", list, cookie);
+    assert.equal(tools.statusCode, 200);
+    const logout = await proxied(host, origin, "/api/logout", {}, cookie);
+    assert.equal(logout.statusCode, 204);
+    assert.equal(logout.headers["set-cookie"][0].includes("; Secure"), protocol === "https:");
+  }
+  for (const [host, origin] of [
+    ["studio.home", "https://studio.example"],
+    ["studio.example", "http://studio.example"],
+    ["other.home", "http://other.home"],
+  ]) {
+    assert.equal((await proxied(host, origin, "/api/login", setup)).statusCode, 403);
+  }
   await status(request("/mcp", { Authorization: "Bearer bad" }, list), 401);
   await status(request("/mcp", browserA, list), 401);
   await status(request("/api/tools", a.headers, list), 401);

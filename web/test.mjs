@@ -125,9 +125,12 @@ try {
   async function checkFooter(view) {
     assert.equal(await view.locator(".stage footer").count(), 0);
     const link = view.locator(".shell > main + footer").getByRole("link", {
-      name: "Masunq on GitHub",
+      name: "masunq on github", exact: true,
     });
     assert(await link.isVisible());
+    assert.equal(await link.evaluate((a) =>
+      a.parentElement.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom,
+    ), 8);
     assert.equal(await link.getAttribute("href"), "https://github.com/gabrielchantayan/masunq");
     assert.equal(await link.getAttribute("target"), "_blank");
   }

@@ -1,5 +1,7 @@
 # Local development
 
+Release tags use `VERSION.HOTFIX` (for example, `2.1`). Increment the first number for a new version and reset the hotfix to zero. Cargo requires a third component, so use `2.1.0` internally for release `2.1`.
+
 ## Local smoke test (Linux x86-64, Node 22, Rust 1.88+)
 
 ```sh

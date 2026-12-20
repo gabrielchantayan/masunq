@@ -649,7 +649,7 @@
       href="https://github.com/gabrielchantayan/masunq"
       target="_blank"
       rel="noreferrer"
-    >Masunq on GitHub</a>
+    >masunq on github</a>
   </footer>
   {#if panel}<div class="overlay">
       <div role="dialog" aria-label={panel}>

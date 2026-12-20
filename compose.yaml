@@ -21,6 +21,7 @@ services:
       DATABASE_URL: postgres://masunq:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/masunq
       BIND: 0.0.0.0:8181
       MASUNQ_HOST: ${MASUNQ_HOST:-localhost}
+      MASUNQ_LAN_HOST: ${MASUNQ_LAN_HOST:-}
       REGISTRATION_MODE:
     ports:
       - "127.0.0.1:8181:8181"

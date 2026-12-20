@@ -338,6 +338,8 @@ textarea {
   font-size: 11px;
 }
 .shell > footer a {
+  position: relative;
+  bottom: 8px;
   display: inline-block;
   line-height: 24px;
   color: var(--muted);
