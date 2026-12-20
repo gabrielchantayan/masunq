@@ -1,0 +1,11 @@
+{
+  "name": "masunq-db-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test schema.test.mjs"
+  },
+  "devDependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "8.23.1"
+  }
+}
