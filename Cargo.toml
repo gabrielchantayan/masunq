@@ -15,7 +15,6 @@ tokio={version="1",features=["macros","rt-multi-thread","net","sync"]}
 uuid={version="1",features=["serde","v4"]}
 async-stream="0.3"
 argon2 = { version = "0.5.3", features = ["std"] }
-subtle = "2"
 rand_core = { version = "0.6", features = ["getrandom"] }
 
 [profile.dev]

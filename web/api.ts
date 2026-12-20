@@ -34,13 +34,14 @@ export async function api(
     throw Error("Session expired");
   }
   if (r.status === 403) {
-    if (path === "/api/setup")
-      throw Error("Setup unavailable or invalid token");
     throw Error("Access denied or invalid invitation");
   }
   if (r.status === 409) {
-    if (path === "/api/users" || path === "/api/setup")
-      throw Error("Username unavailable");
+    if (path === "/api/setup") {
+      location.reload();
+      throw Error("Owner already set up");
+    }
+    if (path === "/api/users") throw Error("Username unavailable");
     if (path === "/api/agents") throw Error("Agent name already in use");
     throw Error("Revision changed. Reopen the latest version.");
   }

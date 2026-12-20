@@ -7,7 +7,7 @@ function plate(
 ) {
   return {
     title,
-    body: `<style>body{margin:0;background:${paper};color:${ink};font:16px/1.6 system-ui}svg{width:100%;display:block}p{border-top:1px solid;padding:2em 8%;margin:0;max-width:52em}</style><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="${ink}" font-family="monospace" font-size="18">${art}</svg><p>${detail}</p>`,
+    body: `<style>body{margin:0;background:${paper};color:${ink};font:16px/1.6 system-ui}svg{width:100%;display:block}p{border-top:1px solid;padding:2em 8%;margin:0}</style><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="${ink}" font-family="monospace" font-size="18">${art}</svg><p>${detail}</p>`,
   };
 }
 const series = (count: number, draw: (i: number) => string) =>
@@ -33,8 +33,8 @@ export const examples = [
     "Elevation studies",
     "#c2c9ab",
     "#293625",
-    `<g stroke="currentColor" fill="none">${series(57, (i) => `<path d="M0 ${150 + i * 6} Q160 ${27 + i * 7} 293 ${180 + i * 4} T540 ${137 + i * 5} T845 ${60 + i * 8}"/>`)}</g><text x="36" y="49">TOPOGRAPHY</text><text x="670" y="49">Nº 03</text>`,
-    `Contour study drawn with quadratic curves. The tighter the spacing, the steeper the apparent slope. This is an illustration, not a survey.`,
+    `<g stroke="currentColor" transform="translate(0 70) scale(1 .86)" fill="none">${series(57, (i) => `<path d="M0 ${150 + i * 6} Q160 ${27 + i * 7} 293 ${180 + i * 4} T540 ${137 + i * 5} T845 ${60 + i * 8}"/>`)}</g><text x="36" y="49">TOPOGRAPHY</text><text x="764" text-anchor="end" y="49">Nº 03</text>`,
+    `At the ridge the lines draw closer together. The field opens out on the far slope.`,
   ),
   plate(
     "A field guide to type",

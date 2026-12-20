@@ -11,7 +11,6 @@ use rand_core::OsRng;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
-use subtle::ConstantTimeEq;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
@@ -173,29 +172,18 @@ pub struct Registration {
     password: String,
     email: Option<String>,
     invite: Option<Uuid>,
-    setup_token: Option<String>,
     #[serde(default)]
     remember: bool,
 }
 pub async fn info(State(app): State<App>) -> Result<Json<Value>> {
     let (mode,needed):(String,bool)=sqlx::query_as("select mode,not exists(select from instance_owner join accounts using(actor)) from registration").fetch_one(&app.db).await.map_err(internal)?;
-    Ok(Json(
-        json!({"mode":mode,"setup":needed&&app.setup.is_some()}),
-    ))
+    Ok(Json(json!({"mode":mode,"setup":needed})))
 }
 pub async fn setup(
     State(app): State<App>,
     h: HeaderMap,
     Json(input): Json<Registration>,
 ) -> Result<Response> {
-    let expected = app.setup.as_deref().ok_or(Status::FORBIDDEN)?;
-    if !bool::from(
-        expected
-            .as_bytes()
-            .ct_eq(input.setup_token.as_deref().unwrap_or_default().as_bytes()),
-    ) {
-        return Err(Status::FORBIDDEN);
-    }
     register(app, h, input, true).await
 }
 pub async fn signup(
@@ -238,7 +226,7 @@ async fn register(app: App, h: HeaderMap, input: Registration, owner: bool) -> R
         {
             return Err(Status::CONFLICT);
         }
-    } else if !sqlx::query_scalar::<_, bool>("select register_user($1,$2)")
+    } else if !sqlx::query_scalar::<_, bool>("select case when exists(select from instance_owner) then register_user($1,$2) else false end")
         .bind(id)
         .bind(input.invite)
         .fetch_one(&mut *tx)

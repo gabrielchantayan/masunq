@@ -6,14 +6,14 @@ From the repository root, create `.env` once with Docker Compose v2 and OpenSSL 
 
 ```sh
 (umask 077; set -eC
-  printf 'POSTGRES_PASSWORD=%s\nMASUNQ_SETUP_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+  printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .env
 )
 docker compose config --quiet
 docker compose up --build --wait
 docker compose ps
 ```
 
-Open <http://localhost:8181>. Use `MASUNQ_SETUP_TOKEN` once to create an owner username and password. In Connections, choose the signup policy and issue invitations. Keep the setup token private and issue separate agent keys for MCP. Keep the database password URL-safe because Compose embeds it in `DATABASE_URL`. Changing `.env` does not reset the password of an existing database.
+Open <http://localhost:8181> and create the owner account **before exposing the instance**. The first successful setup owns the instance. Use Connections for signup policy, invitations and agent keys. Keep the database password URL-safe because Compose embeds it in `DATABASE_URL`. Changing `.env` does not reset the password of an existing database.
 
 Leave `REGISTRATION_MODE` unset in both `.env` and your shell for admin UI control. A new database starts closed. Setting `open`, `invite-only`, or `closed` overwrites the stored mode at each startup. Removing the override preserves the last stored mode.
 

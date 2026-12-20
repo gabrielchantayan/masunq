@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import assert from "node:assert/strict";
 const home = await mkdtemp(process.cwd() + "/.pg-");
 try {
@@ -14,7 +14,6 @@ try {
         HOME: home,
         MASUNQ_DEV_PORT: "0",
         REGISTRATION_MODE: undefined,
-        MASUNQ_SETUP_TOKEN: undefined,
       },
     });
     const exit = once(child, "exit");
@@ -37,20 +36,19 @@ try {
         });
       const state = await fetch(url + "/api/auth");
       assert.equal(state.status, 200);
-      assert.equal(
-        (await state.json()).mode,
-        expected === 201 ? "open" : "closed",
-      );
+      assert.deepEqual(await state.json(), {
+        setup: expected === 201,
+        mode: expected === 201 ? "open" : "closed",
+      });
       if (expected === 201) {
-        const setup_token = (
-          await readFile(home + "/.local/share/masunq-dev/setup-token", "utf8")
-        ).trim();
-        const owner = await post("/api/setup", {
-          setup_token,
-          username: "owner",
-          password: randomUUID(),
-        });
-        assert.equal(owner.status, 201);
+        assert.equal((await post("/api/users", guest)).status, 403);
+        const attempts = await Promise.all(
+          ["owner", "other"].map((username) =>
+            post("/api/setup", { username, password: randomUUID() }),
+          ),
+        );
+        assert.deepEqual(attempts.map((r) => r.status).sort(), [201, 409]);
+        const owner = attempts.find((r) => r.status === 201);
         const auth = { Cookie: owner.headers.get("set-cookie").split(";")[0] };
         assert.equal((await post("/api/users", guest)).status, 201);
         assert.equal(

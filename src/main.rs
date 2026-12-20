@@ -26,7 +26,6 @@ struct App {
     db: PgPool,
     host: Option<String>,
     secure: bool,
-    setup: Option<String>,
     dummy: String,
     events: broadcast::Sender<(Uuid, Uuid)>,
 }
@@ -121,22 +120,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             sqlx::raw_sql(ddl).execute(&mut *tx).await?;
         }
     }
-    let setup = env::var("MASUNQ_SETUP_TOKEN").ok();
-    if setup
-        .as_ref()
-        .is_some_and(|s| s.len() < 32 || !s.bytes().all(|b| b.is_ascii_graphic()))
-    {
-        return Err("Use a random setup token of at least 32 characters".into());
-    }
-    if setup.is_none()
-        && !sqlx::query_scalar::<_, bool>(
-            "select exists(select from instance_owner join accounts using(actor))",
-        )
-        .fetch_one(&mut *tx)
-        .await?
-    {
-        return Err("Set MASUNQ_SETUP_TOKEN for the initial owner setup".into());
-    }
     if let Ok(mode) = env::var("REGISTRATION_MODE") {
         sqlx::query("update registration set mode=$1")
             .bind(mode)
@@ -150,7 +133,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .is_some_and(|h| !matches!(h, "localhost" | "127.0.0.1" | "[::1]"));
     let app = App {
         db,
-        setup,
         host,
         secure,
         dummy: auth::dummy().await,

@@ -6,8 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import EmbeddedPostgres from "embedded-postgres";
 import assert from "node:assert/strict";
 const dir = await mkdtemp(process.cwd() + "/.pg-"),
-  password = randomUUID(),
-  key = randomUUID();
+  password = randomUUID();
 const db = new EmbeddedPostgres({
   user: "postgres",
   password,
@@ -24,7 +23,6 @@ try {
     env: {
       ...process.env,
       BIND: "127.0.0.1:0",
-      MASUNQ_SETUP_TOKEN: key,
       REGISTRATION_MODE: "closed",
       DATABASE_URL: `postgres://postgres:${password}@localhost/postgres?host=${encodeURIComponent(dir)}`,
     },
@@ -43,7 +41,16 @@ try {
     await page.getByLabel("Confirm password").fill(secret);
     await page.getByRole("button", { name: action, exact: true }).click();
   }
-  await p.goto(url + "/#setup=" + key);
+  await p.goto(url);
+  await p.getByRole("heading", { name: "Set up owner" }).waitFor();
+  assert.equal(
+    await p
+      .locator("button")
+      .filter({ hasText: /Sign in|Create account/ })
+      .count(),
+    0,
+  );
+  assert.equal(await p.getByLabel("Setup token").count(), 0);
   const click = (name) => p.getByRole("button", { name, exact: true }).click();
   const owner = randomUUID();
   await register(p, "Set up owner", owner);

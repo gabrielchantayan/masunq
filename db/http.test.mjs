@@ -14,7 +14,6 @@ const db = new EmbeddedPostgres({
   onLog() {},
 });
 let server;
-const setup_token = randomUUID();
 try {
   await db.initialise();
   await db.start();
@@ -24,7 +23,6 @@ try {
       ...process.env,
       DATABASE_URL: `postgres://postgres:${password}@localhost/postgres?host=${encodeURIComponent(dir)}`,
       BIND: "127.0.0.1:0",
-      MASUNQ_SETUP_TOKEN: setup_token,
       REGISTRATION_MODE: undefined,
     },
   });
@@ -65,19 +63,14 @@ try {
     assert.deepEqual(await r.json(), { id: me.id });
     return auth;
   }
-  const setup = { username: "owner", password: randomUUID(), setup_token };
+  const setup = { username: "owner", password: randomUUID() };
   const state = async () => {
     const r = await request("/api/auth");
     assert.equal(r.status, 200, r.url);
     return r.json();
   };
   const initial = await state();
-  assert.equal(typeof initial.setup, "boolean");
-  assert.equal(initial.mode, "closed");
-  await status(
-    request("/api/setup", null, { ...setup, setup_token: randomUUID() }),
-    403,
-  );
+  assert.deepEqual(initial, { setup: true, mode: "closed" });
   const owner = await session("/api/setup", setup);
   await status(request("/api/setup", null, setup), 409);
   const policy = (mode) => request("/api/admin", owner, { mode });
@@ -87,7 +80,7 @@ try {
   await status(signup(alice), 403);
   await status(policy("invite-only"), 204);
   assert.deepEqual(await state(), {
-    setup: !initial.setup,
+    setup: false,
     mode: "invite-only",
   });
   await status(signup(alice), 403);
