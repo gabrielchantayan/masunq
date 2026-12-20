@@ -26,6 +26,7 @@ try {
   const mark=page.locator('.brand svg');
   assert.equal((await mark.boundingBox()).width,22);
   assert(await mark.evaluate(el=>getComputedStyle(el).color===getComputedStyle(el.parentElement).color));
+  await checkFooter(page);
   await click("Create account");
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -122,7 +123,10 @@ try {
     "allow-scripts",
   );
   async function checkFooter(view) {
-    const link = view.locator("footer").getByRole("link", { name: "Masunq on GitHub" });
+    assert.equal(await view.locator(".stage footer").count(), 0);
+    const link = view.locator(".shell > main + footer").getByRole("link", {
+      name: "Masunq on GitHub",
+    });
     assert(await link.isVisible());
     assert.equal(await link.getAttribute("href"), "https://github.com/gabrielchantayan/masunq");
     assert.equal(await link.getAttribute("target"), "_blank");
@@ -187,6 +191,11 @@ try {
     .getByText("Local")
     .waitFor({ timeout: 4000 });
   await checkFooter(guest);
+  await guest.getByRole("link", { name: "masunq", exact: true }).click();
+  await guest.waitForURL(base + "/");
+  await guest.getByRole("heading", { name: "Sign in" }).waitFor();
+  await checkFooter(guest);
+  await guest.goto(url);
   await click("Revoke");
   await page
     .getByRole("button", { name: "Revoke" })

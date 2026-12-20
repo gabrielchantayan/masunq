@@ -353,7 +353,7 @@
 />
 <div class={["shell", { light }]}>
   <header>
-    <div class="brand">
+    <a class="brand" href="/">
       <svg
         width="22"
         height="22"
@@ -368,7 +368,7 @@
           />
         {/each}
       </svg>masunq
-    </div>
+    </a>
     {#if me}<nav>
         <button
           class={{ active: mode === "library" || (mode === "viewer" && !live) }}
@@ -601,11 +601,7 @@
           {#if current}{#if source}<pre>{current.body}</pre>{:else}{#key current}<Frame
                   title={current.title}
                   body={current.body}
-                />{/key}
-              <footer>
-                <a href="https://github.com/gabrielchantayan/masunq" target="_blank" rel="noreferrer">Masunq on GitHub</a>
-              </footer>
-            {/if}{/if}
+                />{/key}{/if}{/if}
         </div>
       {/snippet}
       {#if live}
@@ -623,6 +619,13 @@
       {:else}{@render canvas()}{/if}
     {/if}
   </main>
+  <footer>
+    <a
+      href="https://github.com/gabrielchantayan/masunq"
+      target="_blank"
+      rel="noreferrer"
+    >Masunq on GitHub</a>
+  </footer>
   {#if panel}<div class="overlay">
       <div role="dialog" aria-label={panel}>
         <button class="close" aria-label="Close" onclick={() => (panel = "")}>
