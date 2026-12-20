@@ -139,6 +139,7 @@
     libraryRequest = 0,
     linkRequest = 0;
   function nav(next: string) {
+    expanded = false;
     ++viewRequest;
     offset = 0;
     mode = next;
@@ -341,8 +342,30 @@
     await api("/api/public/" + link, undefined, "DELETE");
     await loadLinks(target);
   }
+  let expanded = $state(false);
+  let fullscreenButton = $state<HTMLButtonElement>()!;
+  async function fullscreen() {
+    const target = stage;
+    if (typeof target.requestFullscreen === "function") {
+      try {
+        await target.requestFullscreen();
+        return;
+      } catch {
+        // Browser policy can deny fullscreen even when the API exists.
+      }
+    }
+    if (target.isConnected) expanded = true;
+  }
+  function focusExit(button: HTMLButtonElement) {
+    button.focus({ preventScroll: true });
+  }
+  function exitExpanded() {
+    expanded = false;
+    fullscreenButton.focus({ preventScroll: true });
+  }
   function shortcut(e: KeyboardEvent) {
     if (e.key === "Escape") {
+      if (expanded) return exitExpanded();
       if (panel) panel = "";
       else if (me) nav("library");
     }
@@ -617,12 +640,18 @@
               <Share2 />Share
             </button>{/if}<button
             aria-label="Fullscreen"
-            onclick={() => attempt(() => stage.requestFullscreen())}
+            bind:this={fullscreenButton}
+            onclick={fullscreen}
           >
             <Maximize />
           </button>
         </div>
-        <div class="stage" bind:this={stage}>
+        <div class={["stage", { expanded }]} bind:this={stage}>
+          {#if expanded}
+            <button class="exit-fullscreen" onclick={exitExpanded} {@attach focusExit}>
+              <X />Exit fullscreen
+            </button>
+          {/if}
           {#if current}{#if source}<pre>{current.body}</pre>{:else}{#key current}<Frame
                   title={current.title}
                   body={current.body}

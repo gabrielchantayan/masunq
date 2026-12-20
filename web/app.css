@@ -352,6 +352,28 @@ textarea {
 .stage:fullscreen {
   height: 100vh;
 }
+html:has(.stage.expanded) {
+  overflow: hidden;
+}
+.shell .stage.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  height: 100dvh;
+  min-height: 0;
+  border-radius: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overscroll-behavior: contain;
+}
+.stage.expanded pre {
+  overflow: auto;
+}
+.exit-fullscreen {
+  justify-self: end;
+  min-height: 44px;
+  color: var(--fg);
+}
 pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
