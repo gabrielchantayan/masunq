@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLAC storage calculator</title>
+<style>
+  body { margin: 4vw 5vw; background: #f3d698; color: #32230f; font: 2.4vw Arial, sans-serif }
+  header, section, footer { display: flex; justify-content: space-between; align-items: baseline }
+  header { border-bottom: .38vw solid; padding-bottom: 1.7vw }
+  h1 { font: 5.6vw Georgia, serif; letter-spacing: -.25vw; margin: 0 }
+  header span, footer { font: 2vw monospace }
+  section { margin: 4.5vw 0 }
+  label { width: 28vw; display: grid; gap: 1vw }
+  b { font: bold 3.6vw monospace }
+  input { appearance: none; width: 100%; height: 3vw; margin: 0; cursor: pointer;
+    background: linear-gradient(#563910,#563910) center / 100% .26vw no-repeat }
+  input::-webkit-slider-thumb { appearance: none; background: #a03711; border-radius: 50%; width: 2.6vw; height: 2.6vw }
+  input::-moz-range-thumb { background: #a03711; border: none; width: 2.6vw; height: 2.6vw }
+  output { display: flex; align-items: center; gap: 3vw; border-block: .18vw solid; padding: 3vw 0 }
+  strong { font: 12vw/1 Georgia, serif; letter-spacing: -.5vw; color: #94300c }
+  em { font: italic 4.3vw Georgia, serif }
+  footer { margin-top: 2.4vw }
+</style>
+<header><h1>FLAC storage</h1><span>1 GB = 10⁹ bytes</span></header>
+<section>
+  <label>Free space <b>256 GB</b><input type="range" min="1" max="2048" value="256" aria-label="Free space in GB"></label>
+  <label>Average bitrate <b>800 kb/s</b><input type="range" min="100" max="5000" step="10" value="800" aria-label="Average kilobits per second"></label>
+  <label>Track length <b>4 min</b><input type="range" min="1" max="60" step="0.5" value="4" aria-label="Minutes per track"></label>
+</section>
+<output><strong>10,666</strong><em>whole tracks</em></output>
+<footer><span>24 MB per track</span><span>711.1 hours available</span></footer>
+<script>
+  const inputs = [...document.querySelectorAll('input')];
+  function calculate() {
+    const [gb, rate, minutes] = inputs.map(input => input.valueAsNumber);
+    const mb = rate * minutes * 60 / 8000;
+    const kilobits = gb * 8000000;
+    const tracks = Math.floor(kilobits / (rate * 60 * minutes));
+    document.querySelector('strong').textContent = tracks.toLocaleString('en-US');
+    document.querySelector('em').textContent = tracks === 1 ? 'whole track' : 'whole tracks';
+    document.querySelector('footer span').textContent = `${mb} MB per track`;
+    document.querySelector('footer span:last-child').textContent = `${(kilobits / rate / 3600).toFixed(1)} hours available`;
+    inputs.forEach((input, i) => input.previousElementSibling.textContent = input.value + [' GB', ' kb/s', ' min'][i]);
+  }
+  document.addEventListener('input', calculate);
+  calculate();
+</script>
+</html>

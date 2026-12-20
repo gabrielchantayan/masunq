@@ -23,10 +23,10 @@ impl App {
             Err(Status::FORBIDDEN)
         }
     }
-    pub async fn mcp_actor(&self, h: &HeaderMap) -> Result<Uuid, Status> {
+    pub async fn mcp_actor(&self, h: &HeaderMap) -> Result<(Uuid, Uuid, String), Status> {
         let key = super::bearer(h)?;
-        sqlx::query_scalar(
-            "update agents set last_used=now() where digest=sha256($1) returning actor",
+        sqlx::query_as(
+            "update agents set last_used=now() where digest=sha256($1) returning actor,id,name",
         )
         .bind(key.as_bytes())
         .fetch_optional(&self.db)
@@ -34,6 +34,11 @@ impl App {
         .map_err(internal)?
         .ok_or(Status::UNAUTHORIZED)
     }
+}
+pub async fn users(State(app): State<App>, h: HeaderMap) -> Result<Json<Vec<Value>>, Status> {
+    app.admin(&h).await?;
+    let users=sqlx::query_scalar("select json_build_object('id',a.actor,'username',a.username,'display_name',a.display_name,'admin',o.actor is not null) from accounts a left join instance_owner o using(actor) order by a.username").fetch_all(&app.db).await.map_err(internal)?;
+    Ok(Json(users))
 }
 pub async fn settings(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>, Status> {
     app.admin(&h).await?;

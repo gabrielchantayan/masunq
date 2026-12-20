@@ -53,7 +53,7 @@
       }
       localStorage.setItem("masunq-auth", String(Date.now()));
       const demo = action === "users" && location.search === "?demo";
-      history.replaceState({}, "", location.pathname);
+      if (demo) history.replaceState({}, "", location.pathname);
       await load(demo);
     } finally {
       pending = false;

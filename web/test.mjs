@@ -23,6 +23,9 @@ try {
   await page.goto(base + "/?demo");
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
+  const mark=page.locator('.brand svg');
+  assert.equal((await mark.boundingBox()).width,22);
+  assert(await mark.evaluate(el=>getComputedStyle(el).color===getComputedStyle(el.parentElement).color));
   await click("Create account");
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -37,8 +40,12 @@ try {
   assert(
     (await page.context().cookies()).some((c) => c.httpOnly && c.expires > 0),
   );
-  await click("Connections");
-  await page.getByText("This device", { exact: true }).waitFor();
+  await click("Settings");
+  const section = name=>page.getByRole('link',{name,exact:true}).click();
+  await page.waitForURL('**/settings');
+  await section('Appearance');await click('Light');
+  await page.reload();await page.locator('.shell.light').waitFor();
+  await click('System');await click('Dark');await section('Account');
   await page.getByLabel("Display name").fill("Test User");
   await page.getByLabel("Avatar").fill("TU");
   await page.getByLabel("Email").fill(`${username}@example.org`);
@@ -46,27 +53,31 @@ try {
   await page.getByText("Profile saved").waitFor();
   await click("Sign out");
   async function login(p, secret) {
+    await p.getByRole("heading",{name:"Sign in"}).waitFor();
     await p.getByLabel("Username").fill(username);
     await p.getByLabel("Password", { exact: true }).fill(secret);
     await p.getByRole("button", { name: "Sign in", exact: true }).click();
-    await p.getByLabel("Connections").waitFor();
+    await p.getByRole('button',{name:'Settings'}).waitFor();
   }
   await login(page, password);
   const other = await browser.newPage();
   other.setDefaultTimeout(6000);
   await other.goto(base + "/");
   await login(other, password);
-  await click("Connections");
+  await click("Settings");
   assert.equal(await page.getByLabel("Display name").inputValue(), "Test User");
   assert.equal(await page.getByLabel("Avatar").inputValue(), "TU");
   assert.equal(
     await page.getByLabel("Email").inputValue(),
     `${username}@example.org`,
   );
+  await section('Sessions');
+  await page.getByText('This device',{exact:true}).waitFor();
   await click("Revoke session");
   await page.getByText("Revoke session").waitFor({ state: "hidden" });
   assert.equal((await other.request.get(base + "/api/me")).status(), 401);
   await other.close();
+  await section("Agents");
   await page.getByLabel("Agent name").fill("Studio");
   await click("Create key");
   await page.getByText("Copy agent key").waitFor();
@@ -80,7 +91,6 @@ try {
   await click("Create key");
   const { token } = await (await created).json();
   assert(token);
-  await click("Close");
   await click("Styles");
   await click("Spearmint");
   assert.match(await page.locator("textarea").inputValue(), /#c2c9ab/);
@@ -128,7 +138,7 @@ try {
   }
   await click("Live");
   await page.getByText("Connected", { exact: true }).waitFor();
-  await page.getByText("Test.html", { exact: true }).waitFor();
+  await page.locator('.viewer strong').filter({hasText:'Test.html'}).waitFor();
   await click("Share");
   const create = async (title) => {
     const r = await fetch(base + "/mcp", {
@@ -188,18 +198,21 @@ try {
   await old.waitFor({ state: "hidden" });
   await page.getByLabel("Search").fill("test.html");
   await old.waitFor();
-  await click("Connections");
+  await click("Settings");
+  await section("Agents");
   await click("Revoke");
   await page
     .getByText("External", { exact: true })
     .waitFor({ state: "hidden" });
+  await section("Security");
   const next = randomUUID();
   await page.getByLabel("Current password").fill(password);
   await page.getByLabel("New password", { exact: true }).fill(next);
   await page.getByLabel("Confirm password").fill(next);
   await click("Change password");
   await login(page, next);
-  await click("Connections");
+  await click("Settings");
+  await section("Sessions");
   const second = await browser.newPage();
   second.setDefaultTimeout(6000);
   await second.goto(base + "/");

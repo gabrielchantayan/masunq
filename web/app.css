@@ -61,7 +61,8 @@ header {
   letter-spacing: -1.2px;
 }
 .brand svg {
-  color: var(--blue);
+  flex: none;
+  margin-top: 3px;
 }
 nav {
   gap: 12px;
@@ -291,7 +292,7 @@ a {
   margin-right: 18px;
 }
 textarea,
-section input,
+.login input,
 .controls > input,
 code {
   display: block;
@@ -353,7 +354,7 @@ pre {
   display: grid;
   place-items: center;
 }
-section,
+.login,
 [role="dialog"] {
   width: min(440px, 92vw);
   padding: 30px;

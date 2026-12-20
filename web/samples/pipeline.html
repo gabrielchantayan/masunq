@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masunq · Artifact write path</title>
+<style>
+  body { margin: 0; background: #091a32 }
+  svg { display: block; width: 100%; font: bold 24px Arial, sans-serif; fill: #ecf6ff }
+  .note { font: 17px monospace; fill: #aacff8 }
+  .wire { fill: none; stroke: #96ceff; stroke-width: 2; marker-end: url(#arrow) }
+  rect { fill: #102947; stroke: #82b7ee; stroke-width: 1.5; rx: 8px }
+</style>
+<svg viewBox="0 0 800 500" role="img" aria-labelledby="title desc">
+  <title id="title">Masunq artifact write path</title>
+  <desc id="desc">An MCP agent calls the Rust server. After the PostgreSQL transaction commits, Tokio broadcasts the owner and artifact IDs. The owner’s browser receives only the artifact ID over SSE.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#96ceff" d="M0 0 10 5 0 10Z"/></marker>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#25405d"/></pattern>
+  </defs>
+  <path fill="url(#grid)" d="M0 0H800V500H0Z"/>
+  <text x="34" y="60" font-size="38" letter-spacing="-1">Masunq</text>
+  <text class="note" x="766" y="57" text-anchor="end">ARTIFACT WRITE PATH</text>
+  <path stroke="#55779b" d="M34 82H766"/>
+  <g text-anchor="middle">
+    <rect x="34" y="138" width="164" height="96"/>
+    <text x="116" y="181">MCP agent</text><text class="note" x="116" y="210">Bearer token</text>
+    <rect x="306" y="138" width="194" height="96"/>
+    <text x="403" y="181">Rust / Axum</text><text class="note" x="403" y="210">rmcp tools</text>
+    <path class="wire" d="M198 186H305"/><text class="note" x="252" y="170">POST /mcp</text>
+    <path class="wire" d="M500 169H602"/><text class="note" x="551" y="153">SQLx</text>
+    <path class="wire" d="M603 208H501"/><text class="note" x="551" y="233">commit</text>
+    <g stroke="#82b7ee" fill="#102947" stroke-width="1.5">
+      <path d="M604 141V231a81 16 0 0 0 162 0V141Z"/><ellipse cx="685" cy="141" rx="81" ry="16"/>
+    </g>
+    <text x="685" y="193">PostgreSQL</text><text class="note" x="685" y="220">+ activity</text>
+    <path class="wire" d="M403 234V339"/>
+    <rect x="306" y="340" width="194" height="96"/>
+    <text x="403" y="381">Tokio</text><text class="note" x="403" y="411">broadcast</text>
+    <rect x="34" y="340" width="164" height="96"/>
+    <text x="116" y="381">Browser</text><text class="note" x="116" y="411">artifact ID</text>
+    <path class="wire" d="M306 388H199"/><text class="note" x="252" y="372">SSE</text>
+    <text class="note" x="170" y="469">GET /api/events</text>
+  </g>
+  <text class="note" x="421" y="294">owner ID + artifact ID</text>
+  <text x="548" y="372" font-size="20">After commit</text>
+  <text class="note" x="548" y="402">Only the owner’s</text>
+  <text class="note" x="548" y="426">stream gets the ID.</text>
+</svg>
+</html>

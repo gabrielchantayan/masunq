@@ -13,7 +13,7 @@ docker compose up --build --wait
 docker compose ps
 ```
 
-Open <http://localhost:8181> and create the owner account **before exposing the instance**. The first successful setup owns the instance. Use Connections for signup policy, invitations and agent keys. Keep the database password URL-safe because Compose embeds it in `DATABASE_URL`. Changing `.env` does not reset the password of an existing database.
+Open <http://localhost:8181> and create the owner account **before exposing the instance**. The first successful setup owns the instance. Use Settings for signup policy, invitations and agent keys. Keep the database password URL-safe because Compose embeds it in `DATABASE_URL`. Changing `.env` does not reset the password of an existing database.
 
 Leave `REGISTRATION_MODE` unset in both `.env` and your shell for admin UI control. A new database starts closed. Setting `open`, `invite-only`, or `closed` overwrites the stored mode at each startup. Removing the override preserves the last stored mode.
 

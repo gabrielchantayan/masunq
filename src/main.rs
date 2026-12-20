@@ -1,5 +1,6 @@
 mod auth;
 mod identity;
+mod live;
 mod tools;
 mod web;
 use axum::{
@@ -46,21 +47,26 @@ impl App {
         id: Uuid,
         revision: Option<i32>,
     ) -> sqlx::Result<Option<Value>> {
-        sqlx::query_scalar("select json_build_object('id',id,'title',title,'body',body,'revision',revision) from versions where owner_id=$1 and id=$2 and ($3::int is null or revision=$3) order by revision desc limit 1").bind(actor).bind(id).bind(revision).fetch_optional(&self.db).await
+        sqlx::query_scalar("select json_build_object('id',v.id,'title',v.title,'body',v.body,'revision',v.revision,
+ 'agent_id',a.agent_id,'agent_name',a.agent_name,'session',s.id,'session_id',s.external_id,'session_name',s.name)
+ from versions v left join activity a on (a.owner_id,a.artifact_id,a.revision)=(v.owner_id,v.id,v.revision)
+ left join live_sessions s on s.owner_id=v.owner_id and s.id=a.session_id
+ where v.owner_id=$1 and v.id=$2 and ($3::int is null or v.revision=$3) order by v.revision desc limit 1").bind(actor).bind(id).bind(revision).fetch_optional(&self.db).await
     }
 }
 async fn mcp(State(app): State<App>, req: Request) -> Result<Response, Status> {
-    let actor = if req.uri().path() == "/api/tools" {
-        app.actor(req.headers()).await?
+    let (actor, agent) = if req.uri().path() == "/api/tools" {
+        (app.actor(req.headers()).await?, None)
     } else {
-        app.mcp_actor(req.headers()).await?
+        let (owner, id, name) = app.mcp_actor(req.headers()).await?;
+        (owner, Some((id, name)))
     };
     let mut config = StreamableHttpServerConfig::default();
     if let Some(host) = app.host.clone() {
         config.allowed_hosts.push(host);
     }
     let service = StreamableHttpService::new(
-        move || Ok(tools::Workspace::new(app.clone(), actor)),
+        move || Ok(tools::Workspace::new(app.clone(), actor, agent.clone())),
         LocalSessionManager::default().into(),
         config
             .with_legacy_session_mode(false)
@@ -111,6 +117,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("history", include_str!("../db/workspace.sql")),
         ("instance_owner", include_str!("../db/identity.sql")),
         ("accounts", include_str!("../db/accounts.sql")),
+        ("activity", include_str!("../db/live.sql")),
     ] {
         if sqlx::query_scalar::<_, bool>("select to_regclass($1) is null")
             .bind(table)
@@ -141,6 +148,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let routes = Router::new()
         .route("/", get(web::index))
         .route("/live", get(web::index))
+        .route("/settings", get(web::index))
+        .route("/settings/{section}", get(web::index))
+        .route("/api/admin/users", get(identity::users))
+        .route("/api/live", get(live::recent))
         .route("/s/{link}", get(web::index))
         .route("/a/{id}", get(web::index))
         .route("/api/me", get(auth::me).post(auth::profile))

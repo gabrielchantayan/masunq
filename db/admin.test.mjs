@@ -34,7 +34,7 @@ try {
   });
   p.setDefaultTimeout(6000);
   async function register(page, action, username = randomUUID()) {
-    const secret = randomUUID();
+    const secret = randomUUID().slice(0, 8);
     await page.getByRole("heading", { name: action }).waitFor();
     await page.getByLabel("Username").fill(username);
     await page.getByLabel("Password", { exact: true }).fill(secret);
@@ -55,7 +55,11 @@ try {
   const owner = randomUUID();
   await register(p, "Set up owner", owner);
   assert.equal(new URL(p.url()).hash, "");
-  await click("Connections");
+  await click("Settings");
+  const section = (name) => p.getByRole("link", { name, exact: true }).click();
+  await section("Users");
+  await p.getByText("@" + owner).waitFor();
+  await section("General");
   const fresh = await browser.newPage();
   await fresh.goto(url);
   await fresh.evaluate(() =>
@@ -71,6 +75,10 @@ try {
   );
   await fresh.close();
   await p.getByLabel("Signups").selectOption("invite-only");
+  await p.waitForFunction(
+    () => document.querySelector("#mode")?.value === "invite-only",
+  );
+  await section("Invitations");
   await click("New invitation");
   await click("Copy link");
   await p.getByText("Copied", { exact: true }).waitFor();
@@ -81,7 +89,9 @@ try {
   await guest.goto(link);
   await register(guest, "Create account");
   await guest.getByRole("button", { name: "Library" }).waitFor();
-  await guest.getByLabel("Connections").click();
+  await guest.getByRole("button", { name: "Settings" }).click();
+  await guest.getByRole("link", { name: "Agents" }).click();
+  assert.equal(await guest.getByRole("link", { name: "Users" }).count(), 0);
   await guest.getByLabel("Agent name").waitFor();
   assert.equal(await guest.getByLabel("Signups").count(), 0);
   const reused = await browser.newPage();

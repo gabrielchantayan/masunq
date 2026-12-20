@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>HTTP cache policy</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#2c2520;background:#f3eae2;font:2.35vw/1.4 system-ui,sans-serif;padding:4.3vw 5vw}h1{font:5.5vw/1 Georgia,serif;letter-spacing:-.18vw;margin:0 0 3vw}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:.12vw solid #cdbdb1;padding:1.55vw .4vw}th,small{font:1.76vw monospace;letter-spacing:.08em;text-transform:uppercase;color:#8b3823}th{border-top:.2vw solid}td:first-child{font:2.25vw monospace}td:not(:first-child){font-size:2vw}summary{cursor:pointer}details{margin:1.5em 0}code{font-size:2vw}small{display:block;margin-bottom:1.5vw}
+</style>
+<small>Response headers &nbsp; / &nbsp; RFC 9111</small><h1>What can a cache keep?</h1>
+<table><thead><tr><th>Cache-Control</th><th>Browser</th><th>Shared cache</th></tr></thead><tbody>
+<tr><td>no-store</td><td>Don’t store</td><td>Don’t store</td></tr>
+<tr><td>private</td><td>May store</td><td>Don’t store</td></tr>
+<tr><td>no-cache</td><td>Validate before reuse</td><td>Validate before reuse</td></tr>
+<tr><td>max-age=600</td><td>Fresh for 10 min</td><td>Fresh for 10 min</td></tr>
+<tr><td>s-maxage=60</td><td>Ignored</td><td>Fresh for 1 min</td></tr></tbody></table>
+<details><summary>Which directive should I send?</summary><p>For a sensitive account page, use <code>Cache-Control: no-store</code>. For a public document that can change on every request, use <code>no-cache</code> with an ETag. A cache can then validate the stored document instead of downloading it again.</p><p>The table assumes an otherwise cacheable response, a single unqualified directive and no conflicting headers. Freshness is measured against the response’s age. A new no-store response does not purge previously cached copies.</p></details>

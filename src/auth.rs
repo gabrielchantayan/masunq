@@ -129,7 +129,7 @@ async fn blocking<T: Send + 'static>(
     .map_err(|_| Status::INTERNAL_SERVER_ERROR)?
 }
 async fn hash(password: String) -> Result<String> {
-    if !(12..=256).contains(&password.len()) {
+    if !(8..=256).contains(&password.len()) {
         return Err(Status::BAD_REQUEST);
     }
     blocking(move || {
@@ -193,8 +193,8 @@ pub async fn signup(
 ) -> Result<Response> {
     register(app, h, input, false).await
 }
-async fn register(app: App, h: HeaderMap, input: Registration, owner: bool) -> Result<Response> {
-    let name = input.username.to_ascii_lowercase();
+fn username(value: &str) -> Result<String> {
+    let name = value.to_ascii_lowercase();
     if !(3..=40).contains(&name.len())
         || !name
             .bytes()
@@ -202,6 +202,10 @@ async fn register(app: App, h: HeaderMap, input: Registration, owner: bool) -> R
     {
         return Err(Status::BAD_REQUEST);
     }
+    Ok(name)
+}
+async fn register(app: App, h: HeaderMap, input: Registration, owner: bool) -> Result<Response> {
+    let name = username(&input.username)?;
     let contact = email(input.email)?;
     let encoded = hash(input.password).await?;
     let mut tx = app.db.begin().await.map_err(internal)?;
@@ -333,6 +337,7 @@ pub async fn revoke(State(app): State<App>, h: HeaderMap, Path(id): Path<Uuid>) 
 }
 #[derive(Deserialize)]
 pub struct Profile {
+    username: Option<String>,
     display_name: String,
     avatar: String,
     email: Option<String>,
@@ -346,14 +351,18 @@ pub async fn profile(
     if name.is_empty() || name.chars().count() > 80 || p.avatar.chars().count() > 8 {
         return Err(Status::BAD_REQUEST);
     }
-    sqlx::query("update accounts set display_name=$1,email=$2,avatar=$3 where actor=$4")
-        .bind(name)
-        .bind(email(p.email)?)
-        .bind(p.avatar)
-        .bind(app.actor(&h).await?)
-        .execute(&app.db)
-        .await
-        .map_err(internal)?;
+    let username = p.username.as_deref().map(username).transpose()?;
+    let saved=sqlx::query("update accounts set display_name=$1,email=$2,avatar=$3,username=coalesce($5,username) where actor=$4")
+        .bind(name).bind(email(p.email)?).bind(p.avatar).bind(app.actor(&h).await?).bind(username)
+        .execute(&app.db).await;
+    if let Err(e) = saved {
+        if e.as_database_error()
+            .is_some_and(|d| d.is_unique_violation())
+        {
+            return Err(Status::CONFLICT);
+        }
+        return Err(internal(e));
+    }
     Ok(Status::NO_CONTENT)
 }
 pub async fn me(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>> {

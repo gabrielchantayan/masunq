@@ -11,7 +11,7 @@ node http.test.mjs
 node first-run.test.mjs
 ```
 
-The last command starts disposable PostgreSQL over a private socket, runs the Rust server on an ephemeral loopback port, exercises two accounts and shuts both down.
+The HTTP tests start disposable PostgreSQL over a private socket. The first-run test verifies that concurrent setup requests can create only one owner.
 
 ## Run from source
 
@@ -32,7 +32,7 @@ After building the web app, running `cargo build --locked`, and installing `db/`
 node db/dev.mjs
 ```
 
-Open <http://127.0.0.1:18181> and create the owner account. The demo enables registration on the first start. Change it in Connections. PostgreSQL listens on a private Unix socket and keeps data in `~/.local/share/masunq-dev`. Stop the demo with Ctrl+C.
+Open <http://127.0.0.1:18181> and create the owner account. The demo enables registration on the first start. Change it in Settings. PostgreSQL listens on a private Unix socket and keeps data in `~/.local/share/masunq-dev`. Stop the demo with Ctrl+C.
 
 To try the examples, open `/?demo` in a private browser window and create a user while registration is open. Use `/live` to follow agent updates.
 

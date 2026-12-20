@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PostgreSQL · Latest row per group</title>
+<style>
+  body { margin: 4vw 5vw; background: #101112; color: #f4f2ef; font: 2.4vw/1.35 Arial, sans-serif }
+  header { display: flex; align-items: baseline; justify-content: space-between }
+  h1 { margin: 0; font-size: 4.6vw; letter-spacing: -.16vw }
+  span, pre { font-family: 'Ioskeley Mono', Menlo, Consolas, monospace }
+  span { color: #aeb1b7; font-size: 2.1vw }
+  pre { margin: 3vw 0; padding: 2.6vw 0; border-block: .14vw solid #444649; font-size: 2.95vw; line-height: 1.39 }
+  b { color: #ffad85; font-weight: normal }
+  i { color: #9cded1; font-style: normal }
+  aside { display: grid; grid-template-columns: 1fr 1fr; gap: 4vw; color: #ceced0 }
+  aside span { display: block; margin-bottom: .7vw; color: #9cded1 }
+</style>
+<header><h1>Latest row per group</h1><span>PostgreSQL</span></header>
+<pre><b>SELECT DISTINCT ON</b> (<i>device_id</i>)
+       device_id, seen_at, status
+<b>FROM</b> device_events
+<b>ORDER BY</b> <i>device_id</i>,
+         seen_at <b>DESC NULLS LAST</b>,
+         id <b>DESC</b>;</pre>
+<aside>
+  <div><span>01 / Group first</span>Match the first ORDER BY key to DISTINCT ON. Keep the first row per device.</div>
+  <div><span>02 / Break ties</span>Newest timestamp wins. For equal or missing timestamps, the highest unique ID wins.</div>
+</aside>
+</html>

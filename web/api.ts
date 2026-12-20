@@ -9,7 +9,7 @@ export type Profile = {
 };
 export function checkPassword(password: string, confirm: string) {
   const size = new TextEncoder().encode(password).length;
-  if (size < 12 || size > 256) throw Error("Password must be 12–256 bytes");
+  if (size < 8 || size > 256) throw Error("Password must be 8–256 bytes");
   if (password !== confirm) throw Error("Passwords do not match");
 }
 export async function api(
@@ -41,7 +41,8 @@ export async function api(
       location.reload();
       throw Error("Owner already set up");
     }
-    if (path === "/api/users") throw Error("Username unavailable");
+    if (path === "/api/users" || path === "/api/me")
+      throw Error("Username unavailable");
     if (path === "/api/agents") throw Error("Agent name already in use");
     throw Error("Revision changed. Reopen the latest version.");
   }

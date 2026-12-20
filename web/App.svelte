@@ -23,10 +23,19 @@
   } from "@lucide/svelte";
   import Auth from "./Auth.svelte";
   import Connections from "./Connections.svelte";
+  import Live from "./Live.svelte";
   import Frame from "./Frame.svelte";
   import { type Profile, api, tool, subscribe } from "./api";
   import { examples } from "./examples";
-  type Doc = { id: string; title: string; body: string; revision: number };
+  type Doc = {
+    id: string;
+    title: string;
+    body: string;
+    revision: number;
+    agent_name?: string;
+    session_name?: string;
+    session_id?: string;
+  };
   type Style = { id?: string; name: string; markdown: string; mine?: boolean };
   let mode = $state("loading"),
     me = $state<Profile>(),
@@ -36,12 +45,23 @@
     offset = $state(0),
     list = $state(false),
     favs = $state(false),
-    light = $state(localStorage.theme === "light"),
+    tick = $state(0),
     panel = $state(""),
     source = $state(false),
     live = $state(false),
     paused = $state(false),
     status = $state("Connecting");
+  type Theme = "system" | "light" | "dark";
+  const preference = matchMedia("(prefers-color-scheme: light)");
+  let theme = $state<Theme>(localStorage.theme || "dark"),
+    systemLight = $state(preference.matches);
+  let light = $derived(
+    theme === "light" || (theme === "system" && systemLight),
+  );
+  function setTheme(value: Theme) {
+    theme = value;
+    localStorage.theme = value;
+  }
   let stars = $state<string[]>([]),
     files: HTMLInputElement,
     searchBox = $state<HTMLInputElement>()!,
@@ -129,9 +149,11 @@
     );
     if (request === libraryRequest && mode === "library") docs = page;
   }
-  async function view(id: string, follow = false) {
+  async function view(id: string, follow = false, revision?: number) {
     const request = ++viewRequest;
-    const d = await api("/api/artifacts/" + id);
+    const d = revision
+      ? await tool("get_artifact", { id, revision })
+      : await api("/api/artifacts/" + id);
     const revisions = await tool("list_revisions", { id });
     if (request !== viewRequest || (follow && paused)) return;
     current = d;
@@ -139,17 +161,25 @@
     live = follow;
     source = false;
     mode = "viewer";
-    history.replaceState({}, "", follow ? "/live" : "/a/" + id);
+    if (!follow) history.replaceState({}, "", "/a/" + id);
   }
-  async function follow() {
-    const request = ++viewRequest;
+  function clearViewer() {
+    ++viewRequest;
+    current = undefined!;
+    versions = [];
     paused = false;
+    source = false;
+  }
+  function follow() {
+    if (live) return;
+    clearViewer();
     live = true;
     mode = "viewer";
-    history.replaceState({}, "", "/live");
-    const [latest] = await tool("search_artifacts");
-    if (request === viewRequest && !paused && latest)
-      await view(latest.id, true);
+    if (location.pathname !== "/live") history.replaceState({}, "", "/live");
+  }
+  function display(id: string, revision: number) {
+    if (!paused && (current?.id !== id || current?.revision !== revision))
+      attempt(() => view(id, true, revision));
   }
   async function load(demo = false) {
     me = await api("/api/me");
@@ -168,20 +198,57 @@
     starter = await api("/api/starters");
     styles = await tool("list_styles");
     mode = "library";
-    if (location.pathname === "/live") await follow();
+    if (location.pathname.startsWith("/settings")) mode = "settings";
+    else if (location.pathname === "/live") follow();
     else if (location.pathname.startsWith("/a/"))
       await view(location.pathname.slice(3));
+  }
+  let online = $state(navigator.onLine);
+  $effect(() => {
+    if (!me) return;
+    if (!online) {
+      status = "Reconnecting";
+      return;
+    }
+    const stream = new AbortController();
     subscribe(
-      controller.signal,
-      (id) =>
+      stream.signal,
+      () =>
         attempt(async () => {
-          if (live && !paused) await view(id, true);
+          if (live) tick++;
           else if (mode === "library") await refresh();
         }),
-      (s) => (status = s),
+      (s) => {
+        status = s;
+        if (s === "Connected") {
+          tick++;
+          if (mode === "library") attempt(refresh);
+        }
+      },
     );
-  }
+    return () => stream.abort();
+  });
   onMount(() => {
+    const icon = document.createElement("link");
+    icon.rel = "icon";
+    const mark = document
+      .querySelector(".brand svg")!
+      .outerHTML.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
+      .replace("currentColor", "#222");
+    icon.href =
+      "data:image/svg+xml," +
+      encodeURIComponent(
+        mark.replace(
+          "</svg>",
+          "<style>@media(prefers-color-scheme:dark){svg{fill:white}}</style></svg>",
+        ),
+      );
+    document.head.append(icon);
+    preference.addEventListener(
+      "change",
+      () => (systemLight = preference.matches),
+      { signal: controller.signal },
+    );
     attempt(async () => {
       if (shared) {
         try {
@@ -276,8 +343,10 @@
 </script>
 
 <svelte:window
+  bind:online
   onkeydown={shortcut}
   onstorage={(e) => {
+    if (e.key === "theme") theme = localStorage.theme || "dark";
     if (e.key === "masunq-auth" || e.key === "masunq" || e.key === null)
       location.reload();
   }}
@@ -286,17 +355,18 @@
   <header>
     <div class="brand">
       <svg
-        width="28"
-        height="30"
-        viewBox="0 0 32 32"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.3"
+        width="22"
+        height="22"
+        viewBox="0 0 64 64"
+        fill="currentColor"
         aria-hidden="true"
       >
-        <path
-          d="M3 25V8l6-3 7 5 7-5 6 3v17l-6 3-7-5-7 5-6-3ZM9 5v23m14 0V5m-7 5v13"
-        />
+        {#each [0, 45, 90, 135, 180, 225, 270, 315] as angle}
+          <path
+            transform={`rotate(${angle} 32 32)`}
+            d="M31 24Q29 9 48 6Q32 -2 23 13Q21 17 23 21L26 26Z"
+          />
+        {/each}
       </svg>masunq
     </div>
     {#if me}<nav>
@@ -313,25 +383,20 @@
           onclick={() => nav("styles")}
         >
           <SwatchBook />Styles
-        </button><button
-          class={{ active: live }}
-          onclick={() => attempt(follow)}
-        >
+        </button><button class={{ active: live }} onclick={follow}>
           <Radio />Live
         </button>
       </nav>{/if}
     <div class="row push">
       <button
         aria-label="Toggle theme"
-        onclick={() => {
-          light = !light;
-          localStorage.theme = light ? "light" : "dark";
-        }}
+        onclick={() => setTheme(light ? "dark" : "light")}
       >
         {#if light}<Moon />{:else}<Sun />{/if}
       </button>{#if me}<button
-          aria-label="Connections"
-          onclick={() => (panel = "settings")}
+          aria-label="Settings"
+          class={{ active: mode === "settings" }}
+          onclick={() => location.assign("/settings")}
         >
           <Settings2 />
         </button>{/if}
@@ -355,6 +420,16 @@
   />
   <main class={{ wide: mode === "viewer" }}>
     {#if mode === "signin"}<Auth {load} {attempt} />
+    {:else if mode === "settings" && me}
+      <Connections
+        {me}
+        {copy}
+        {attempt}
+        {saved}
+        {theme}
+        ontheme={setTheme}
+        update={(profile) => (me = profile)}
+      />
     {:else if mode === "missing"}<h1>Link unavailable</h1>
     {:else if mode === "library"}
       <div class="row title">
@@ -476,61 +551,72 @@
             Revoke
           </button>
         </div>{/if}
-    {:else if mode === "viewer"}<div class="row viewer">
-        {#if !shared}<button aria-label="Back" onclick={() => nav("library")}>
-            <ArrowLeft />
-          </button>{/if}<strong>
-          {current?.title || "Waiting for an artifact"}
-        </strong>
-        {#if live}<small>{status}</small><button
-            onclick={() => (paused ? attempt(follow) : (paused = true))}
-          >
-            {paused ? "Resume" : "Pause"}
-          </button>{/if}
-        {#if current && !shared}<select
-            aria-label="Revision"
-            value={current.revision}
-            onchange={(e) => {
-              const revision = Number(e.currentTarget.value);
-              paused = true;
-              attempt(async () => {
-                const request = ++viewRequest;
-                const doc = await tool("get_artifact", {
-                  id: current.id,
-                  revision,
+    {:else if mode === "viewer"}
+      {#snippet canvas()}
+        <div class="row viewer">
+          {#if !shared}<button aria-label="Back" onclick={() => nav("library")}>
+              <ArrowLeft />
+            </button>{/if}<strong>
+            {current?.title || "Waiting for an artifact"}
+          </strong>
+          {#if current && !shared}<select
+              aria-label="Revision"
+              value={current.revision}
+              onchange={(e) => {
+                const revision = Number(e.currentTarget.value);
+                paused = true;
+                attempt(async () => {
+                  const request = ++viewRequest;
+                  const doc = await tool("get_artifact", {
+                    id: current.id,
+                    revision,
+                  });
+                  if (request === viewRequest) current = doc;
                 });
-                if (request === viewRequest) current = doc;
-              });
-            }}
+              }}
+            >
+              {#each versions as v}<option value={v}>v{v}</option>{/each}
+            </select><button
+              class={["push", { active: !source }]}
+              onclick={() => (source = false)}
+            >
+              Preview
+            </button><button
+              class={{ active: source }}
+              onclick={() => (source = true)}
+            >
+              Source
+            </button><button aria-label="Download" onclick={download}>
+              <Download />
+            </button><button onclick={() => attempt(sharing)}>
+              <Share2 />Share
+            </button>{/if}<button
+            aria-label="Fullscreen"
+            onclick={() => attempt(() => stage.requestFullscreen())}
           >
-            {#each versions as v}<option value={v}>v{v}</option>{/each}
-          </select><button
-            class={["push", { active: !source }]}
-            onclick={() => (source = false)}
-          >
-            Preview
-          </button><button
-            class={{ active: source }}
-            onclick={() => (source = true)}
-          >
-            Source
-          </button><button aria-label="Download" onclick={download}>
-            <Download />
-          </button><button onclick={() => attempt(sharing)}>
-            <Share2 />Share
-          </button>{/if}<button
-          aria-label="Fullscreen"
-          onclick={() => attempt(() => stage.requestFullscreen())}
+            <Maximize />
+          </button>
+        </div>
+        <div class="stage" bind:this={stage}>
+          {#if current}{#if source}<pre>{current.body}</pre>{:else}{#key current}<Frame
+                  title={current.title}
+                  body={current.body}
+                />{/key}{/if}{/if}
+        </div>
+      {/snippet}
+      {#if live}
+        <Live
+          {tick}
+          {status}
+          bind:paused
+          {attempt}
+          {display}
+          {current}
+          clear={clearViewer}
         >
-          <Maximize />
-        </button>
-      </div>
-      <div class="stage" bind:this={stage}>
-        {#if current}{#if source}<pre>{current.body}</pre>{:else}{#key current}<Frame
-                title={current.title}
-                body={current.body}
-              />{/key}{/if}{/if}
-      </div>
+          {@render canvas()}
+        </Live>
+      {:else}{@render canvas()}{/if}
     {/if}
   </main>
   {#if panel}<div class="overlay">
@@ -538,40 +624,29 @@
         <button class="close" aria-label="Close" onclick={() => (panel = "")}>
           <X />
         </button>
-        {#if panel === "settings" && me}<Connections
-            {me}
-            {copy}
-            {attempt}
-            {saved}
-            update={(profile) => (me = profile)}
-          />
-        {:else}<h2>Public links</h2>
-          <strong>{snapshot.title} · v{snapshot.revision}</strong>
-          <p>
-            Anyone with a link can view that snapshot and inspect its source.
-            Future edits stay private.
-          </p>
-          {#each links as l}<div class="row">
-              <a
-                href={origin + "/s/" + l.link}
-                target="_blank"
-                rel="noreferrer"
-              >
-                View v{l.revision}
-              </a><button
-                onclick={() => attempt(() => copy(origin + "/s/" + l.link))}
-              >
-                Copy
-              </button><button onclick={() => attempt(() => revoke(l.link))}>
-                Revoke
-              </button>
-            </div>{/each}<button
-            disabled={!snapshot.latest}
-            class="primary"
-            onclick={() => attempt(publish)}
-          >
-            Create link
-          </button>{/if}
+        <h2>Public links</h2>
+        <strong>{snapshot.title} · v{snapshot.revision}</strong>
+        <p>
+          Anyone with a link can view that snapshot and inspect its source.
+          Future edits stay private.
+        </p>
+        {#each links as l}<div class="row">
+            <a href={origin + "/s/" + l.link} target="_blank" rel="noreferrer">
+              View v{l.revision}
+            </a><button
+              onclick={() => attempt(() => copy(origin + "/s/" + l.link))}
+            >
+              Copy
+            </button><button onclick={() => attempt(() => revoke(l.link))}>
+              Revoke
+            </button>
+          </div>{/each}<button
+          disabled={!snapshot.latest}
+          class="primary"
+          onclick={() => attempt(publish)}
+        >
+          Create link
+        </button>
       </div>
     </div>{/if}
 </div>

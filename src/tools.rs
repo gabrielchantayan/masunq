@@ -13,6 +13,10 @@ use uuid::Uuid;
 struct Document {
     title: String,
     body: String,
+    /// Optional conversation identifier, unique within the authenticated agent.
+    session_id: Option<String>,
+    /// Optional display label. Requires session_id.
+    session_name: Option<String>,
 }
 #[derive(Deserialize, schemars::JsonSchema)]
 struct Edit {
@@ -20,6 +24,10 @@ struct Edit {
     revision: i32,
     title: String,
     body: String,
+    /// Optional conversation identifier, unique within the authenticated agent.
+    session_id: Option<String>,
+    /// Optional display label. Requires session_id.
+    session_name: Option<String>,
 }
 #[derive(Deserialize, schemars::JsonSchema)]
 struct Read {
@@ -59,10 +67,43 @@ fn check(title: &str, body: &str) -> Result<(), String> {
 pub struct Workspace {
     app: App,
     actor: Uuid,
+    agent: Option<(Uuid, String)>,
 }
 impl Workspace {
-    pub fn new(app: App, actor: Uuid) -> Self {
-        Self { app, actor }
+    pub fn new(app: App, actor: Uuid, agent: Option<(Uuid, String)>) -> Self {
+        Self { app, actor, agent }
+    }
+    async fn record(
+        &self,
+        mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
+        id: Uuid,
+        revision: i32,
+        session_id: Option<String>,
+        session_name: Option<String>,
+    ) -> Result<String, String> {
+        let agent = self.agent.as_ref().map(|a| a.0);
+        let label = self.agent.as_ref().map(|a| &a.1);
+        let session = match (session_id, session_name) {
+            (None, None) => None,
+            (None, Some(_)) => return Err("session_name requires session_id".into()),
+            (Some(key), name) => {
+                let agent = agent.ok_or("Only agents may specify session_id")?;
+                let valid = |s: &str| {
+                    !s.trim().is_empty() && s.len() <= 160 && !s.contains(char::is_control)
+                };
+                if !valid(&key) || name.as_deref().is_some_and(|s| !valid(s)) {
+                    return Err("Session values must be 1–160 printable bytes".into());
+                }
+                Some(sqlx::query_scalar::<_,Uuid>("insert into live_sessions(owner_id,agent_id,external_id,name) values($1,$2,$3,$4)
+          on conflict(owner_id,agent_id,external_id) do update set name=coalesce(excluded.name,live_sessions.name) returning id")
+          .bind(self.actor).bind(agent).bind(key).bind(name).fetch_one(&mut *tx).await.map_err(failed)?)
+            }
+        };
+        sqlx::query("insert into activity(owner_id,artifact_id,revision,agent_id,agent_name,session_id) values($1,$2,$3,$4,$5,$6)")
+      .bind(self.actor).bind(id).bind(revision).bind(agent).bind(label).bind(session).execute(&mut *tx).await.map_err(failed)?;
+        tx.commit().await.map_err(failed)?;
+        let _ = self.app.events.send((self.actor, id));
+        Ok(json!({"id":id,"revision":revision,"agent_id":agent,"session":session}).to_string())
     }
 }
 #[tool_router]
@@ -70,15 +111,15 @@ impl Workspace {
     #[tool(description = "Save a private, self-contained artifact. Return its ID and revision.")]
     async fn create_artifact(&self, Parameters(d): Parameters<Document>) -> Result<String, String> {
         check(&d.title, &d.body)?;
+        let mut tx = self.app.db.begin().await.map_err(failed)?;
         let id: Uuid = sqlx::query_scalar("select create_artifact($1,$2,$3)")
             .bind(self.actor)
             .bind(d.title)
             .bind(d.body)
-            .fetch_one(&self.app.db)
+            .fetch_one(&mut *tx)
             .await
             .map_err(failed)?;
-        let _ = self.app.events.send((self.actor, id));
-        Ok(json!({"id":id,"revision":1}).to_string())
+        self.record(tx, id, 1, d.session_id, d.session_name).await
     }
     #[tool(description = "Read a private artifact; omit revision for latest.")]
     async fn get_artifact(&self, Parameters(r): Parameters<Read>) -> Result<String, String> {
@@ -93,21 +134,22 @@ impl Workspace {
     async fn update_artifact(&self, Parameters(d): Parameters<Edit>) -> Result<String, String> {
         check(&d.title, &d.body)?;
         let id = uuid(&d.id)?;
+        let mut tx = self.app.db.begin().await.map_err(failed)?;
         let saved: Option<i32> = sqlx::query_scalar("select update_artifact($1,$2,$3,$4,$5)")
             .bind(self.actor)
             .bind(id)
             .bind(d.revision)
             .bind(d.title)
             .bind(d.body)
-            .fetch_one(&self.app.db)
+            .fetch_one(&mut *tx)
             .await
             .map_err(failed)?;
         match saved {
             None => Err("Artifact not found".into()),
             Some(0) => Err("Revision conflict; read latest before editing".into()),
             Some(revision) => {
-                let _ = self.app.events.send((self.actor, id));
-                Ok(json!({"id":id,"revision":revision}).to_string())
+                self.record(tx, id, revision, d.session_id, d.session_name)
+                    .await
             }
         }
     }

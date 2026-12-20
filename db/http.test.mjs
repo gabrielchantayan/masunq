@@ -63,7 +63,7 @@ try {
     assert.deepEqual(await r.json(), { id: me.id });
     return auth;
   }
-  const setup = { username: "owner", password: randomUUID() };
+  const setup = { username: "owner", password: randomUUID().slice(0, 8) };
   const state = async () => {
     const r = await request("/api/auth");
     assert.equal(r.status, 200, r.url);
@@ -91,7 +91,7 @@ try {
   await status(policy("open"), 204);
   for (const username of ["ab", "x".repeat(41), "naïve", "a b"])
     await status(signup({ ...bob, username }), 400);
-  for (const password of ["x".repeat(11), "é".repeat(129)])
+  for (const password of ["x".repeat(7), "é".repeat(129)])
     await status(signup({ ...bob, password }), 400);
   const browserB = await session("/api/users", bob);
   const issue = async (auth, name) => {
@@ -169,6 +169,31 @@ try {
     }
     assert.fail("SSE disconnected");
   }
+  await status(request("/api/admin/users", browserA), 403);
+  const members = await (await request("/api/admin/users", owner)).json();
+  assert(
+    members.some((m) => m.username === "bob" && !m.admin && !("email" in m)),
+  );
+  await status(
+    request("/api/me", browserA, {
+      username: "Bob",
+      display_name: "A",
+      avatar: "",
+    }),
+    409,
+  );
+  await status(
+    request("/api/me", browserA, {
+      username: "NewName",
+      display_name: "A",
+      avatar: "",
+    }),
+    204,
+  );
+  assert.equal(
+    (await (await request("/api/me", browserA)).json()).username,
+    "newname",
+  );
   const streamA = await events(browserA),
     streamB = await events(browserB);
   const doc = { title: "Private", body: "<h1>Hello</h1>" };
@@ -198,6 +223,61 @@ try {
     doc.body,
   );
   assert.deepEqual(await call(a, "list_revisions", { id }), [2, 1]);
+  {
+    const studio = await issue(browserA, "Studio");
+    const stream = async (auth, query = "") => {
+      const r = await request("/api/live" + query, auth);
+      assert.equal(r.status, 200);
+      return r.json();
+    };
+    const group = { session_id: "meeting", session_name: "Meeting" };
+    const [first, second, third] = await Promise.all(
+      [a, studio, b].map((key) =>
+        call(key, "create_artifact", { ...doc, ...group }),
+      ),
+    );
+    assert.notEqual(first.session, second.session);
+    assert.notEqual(first.session, third.session);
+    assert.equal(
+      (await stream(browserA, `?session=${first.session}`)).items[0].id,
+      first.id,
+    );
+    assert.deepEqual(
+      (await stream(browserB, `?session=${first.session}`)).items,
+      [],
+    );
+    assert.deepEqual(
+      (await stream(browserB, `?artifact=${second.id}`)).items,
+      [],
+    );
+    assert.deepEqual((await stream(browserB, `?agent=${a.id}`)).items, []);
+    const fromStudio = await call(studio, "update_artifact", {
+      ...edit,
+      id: first.id,
+      ...group,
+    });
+    assert.equal(fromStudio.session, second.session);
+    const old = (await stream(browserA, `?agent=${a.id}`)).items[0];
+    assert.equal(old.revision, 1);
+    assert.equal(old.agent_name, "Alice");
+    const pin = (await stream(browserA, `?artifact=${first.id}`)).items[0];
+    assert.equal(pin.revision, 2);
+    assert.equal(pin.agent_name, "Studio");
+    assert.equal(
+      (await call(a, "get_artifact", { id: first.id, revision: 1 })).agent_id,
+      a.id,
+    );
+    await assert.rejects(
+      call(a, "create_artifact", { ...doc, session_name: "Missing ID" }),
+      /session_id/,
+    );
+    await status(remove("/api/agents/" + studio.id, browserA), 204);
+    assert.equal(
+      (await stream(browserA, `?session=${second.session}`)).items[0]
+        .agent_name,
+      "Studio",
+    );
+  }
   assert.deepEqual(await call(a, "list_styles"), []);
   const starters = await (await request("/api/starters", browserA)).json();
   assert.deepEqual(
@@ -246,7 +326,7 @@ try {
   await expired(browserB);
   const current = await login(),
     sibling = await login();
-  const replacement = randomUUID();
+  const replacement = randomUUID().slice(0, 8);
   await status(
     request("/api/password", current, {
       current: bob.password,

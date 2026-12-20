@@ -1,0 +1,20 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mortgage payment breakdown</title>
+<style>
+body{margin:0;padding:4vw 5vw;background:#1d2132;color:#eff0f6;font:2.15vw/1.5 system-ui,sans-serif}header{display:flex;justify-content:space-between;align-items:baseline}h1{font-size:3.3vw;font-weight:500;margin:0}output{font-size:3.8vw;letter-spacing:-.04em;font-variant-numeric:tabular-nums}p{color:#c8c9d8;margin:.8vw 0 2vw}svg{display:block;width:100%;font:16px monospace;fill:#cbcddd}form{display:flex;gap:2vw;margin:3vw 0}input{display:block;box-sizing:border-box;border:1px solid #73778b;border-radius:.5vw;width:27vw;font:inherit;color:inherit;background:none;padding:.6vw 1vw}b{font-weight:500;color:#99e3d6}i{font-style:normal;color:#c4aafb}
+</style>
+</head><body><header><h1>Mortgage payments</h1><output id="payment">$1,799 / mo</output></header>
+<p id="terms">$300,000 loan · 6% annual rate · 30 years</p><b>━ Principal</b>　<i>━ Interest</i>　per month, by loan year
+<svg viewBox="0 0 720 288" aria-label="Principal and interest components of each monthly payment"><path d="M64 20H702M64 132H702M64 244H702" stroke="#474c60"></path><g id="chart"><text x="64" y="275">1</text><text x="170.62952646239555" y="275">6</text><text x="277.2590529247911" y="275">11</text><text x="383.8885793871866" y="275">16</text><text x="490.5181058495822" y="275">21</text><text x="597.1476323119778" y="275">26</text><text y="26">$1,799</text><text y="138">$899</text><text y="250">$0</text><polyline points="64.0,206.8 85.3,204.5 106.7,202.1 128.0,199.5 149.3,196.7 170.6,193.8 192.0,190.7 213.3,187.5 234.6,184.0 255.9,180.3 277.3,176.3 298.6,172.2 319.9,167.7 341.2,163.0 362.6,158.0 383.9,152.7 405.2,147.1 426.5,141.1 447.9,134.8 469.2,128.0 490.5,120.9 511.8,113.3 533.2,105.2 554.5,96.7 575.8,87.6 597.1,77.9 618.5,67.7 639.8,56.8 661.1,45.3 682.5,33.0 702.0,21.1" fill="none" stroke="#99e3d6" stroke-width="4"></polyline><polyline points="64.0,57.2 85.3,59.5 106.7,61.9 128.0,64.5 149.3,67.3 170.6,70.2 192.0,73.3 213.3,76.5 234.6,80.0 255.9,83.7 277.3,87.7 298.6,91.8 319.9,96.3 341.2,101.0 362.6,106.0 383.9,111.3 405.2,116.9 426.5,122.9 447.9,129.2 469.2,136.0 490.5,143.1 511.8,150.7 533.2,158.8 554.5,167.3 575.8,176.4 597.1,186.1 618.5,196.3 639.8,207.2 661.1,218.7 682.5,231.0 702.0,242.9" fill="none" stroke="#c4aafb" stroke-width="4"></polyline></g></svg>
+<form onsubmit="return false"><label>Loan ($)<input id="principal" type="number" min="1" max="9999999" value="300000" required=""></label><label>Rate (%)<input id="rate" type="number" min="0" max="25" step="any" value="6" required=""></label><label>Years<input id="years" type="number" min="1" max="40" value="30" required=""></label></form>
+<p>Fixed rate, paid monthly. Excludes insurance, property tax and fees. Each pair of points represents the first payment of that year.</p>
+<script>
+const form=document.querySelector('form');const money=v=>v.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+function draw(){if(!form.checkValidity()){payment.textContent='—';chart.innerHTML='';terms.textContent='Check the loan, rate and term.';return}
+let balance=+principal.value,r=rate.value/1200,n=years.value*12,amount=r?balance*r/-Math.expm1(-n*Math.log1p(r)):balance/n;
+payment.textContent=money(amount)+' / mo';terms.textContent=money(balance)+' loan · '+Number(rate.value)+'% annual rate · '+years.value+' years';
+const lines=[[],[]];let svg='';for(let i=0;i<n;i++){
+ const interest=balance*r,paid=amount-interest;if(i%12===0||i===n-1){const x=64+638*i/(n-1);[paid,interest].forEach((v,j)=>lines[j].push(x.toFixed(1)+','+(244-v/amount*224).toFixed(1)));if(i%60===0)svg+=`<text x="${x}" y="275">${i/12+1}</text>`}balance-=paid}
+for(let i=0;i<3;i++)svg+=`<text y="${26+i*112}">${money(amount*(2-i)/2)}</text>`;
+chart.innerHTML=svg+lines.map((line,i)=>`<polyline points="${line.join(' ')}" fill="none" stroke="${i?'#c4aafb':'#99e3d6'}" stroke-width="4"/>`).join('')}
+form.oninput=draw;draw()
+</script></body></html>

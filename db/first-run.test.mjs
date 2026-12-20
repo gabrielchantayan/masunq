@@ -16,13 +16,16 @@ try {
         REGISTRATION_MODE: undefined,
       },
     });
-    const exit = once(child, "exit");
+    const exit = once(child, "close");
     try {
       let url;
-      for await (const chunk of child.stdout) {
+      for await (const chunk of child.stdout.iterator({
+        destroyOnReturn: false,
+      })) {
         url = chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
         if (url) break;
       }
+      child.stdout.resume();
       assert(url);
       const post = (path, data, auth) =>
         fetch(url + path, {
@@ -63,10 +66,11 @@ try {
       }
     } finally {
       child.kill();
-      await exit;
+      const [code] = await exit;
+      assert([0, 143].includes(code), `Unexpected launcher exit: ${code}`);
     }
   }
   console.log("Fresh loopback demo opens once; owner policy survives restart");
 } finally {
-  await rm(home, { recursive: true, force: true });
+  await rm(home, { recursive: true, force: true, maxRetries: 3 });
 }
