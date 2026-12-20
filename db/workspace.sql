@@ -1,7 +1,3 @@
-create table credentials (
-  digest bytea primary key,
-  actor uuid not null references users
-);
 create table history (
   artifact_id uuid not null references artifacts,
   revision integer not null,

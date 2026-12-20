@@ -20,7 +20,7 @@ services:
     environment:
       DATABASE_URL: postgres://masunq:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/masunq
       BIND: 0.0.0.0:8181
-      MASUNQ_ADMIN_KEY: ${MASUNQ_ADMIN_KEY:?Set MASUNQ_ADMIN_KEY}
+      MASUNQ_SETUP_TOKEN: ${MASUNQ_SETUP_TOKEN:?Set MASUNQ_SETUP_TOKEN}
       MASUNQ_HOST: ${MASUNQ_HOST:-localhost}
       REGISTRATION_MODE:
     ports:

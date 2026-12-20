@@ -11,14 +11,14 @@ try {
   if (e.code !== "EEXIST") throw e;
 }
 try {
-  await writeFile(`${dir}/admin-key`, randomUUID(), {
+  await writeFile(`${dir}/setup-token`, randomUUID(), {
     flag: "wx",
     mode: 0o600,
   });
 } catch (e) {
   if (e.code !== "EEXIST") throw e;
 }
-const admin = await readFile(`${dir}/admin-key`, "utf8");
+const admin = await readFile(`${dir}/setup-token`, "utf8");
 const password = await readFile(`${dir}/password`, "utf8");
 const db = new EmbeddedPostgres({
   databaseDir: `${dir}/data`,
@@ -42,7 +42,7 @@ try {
     env: {
       ...process.env,
       DATABASE_URL: `postgres://postgres:${password}@localhost/postgres?host=${encodeURIComponent(dir)}`,
-      MASUNQ_ADMIN_KEY: admin,
+      MASUNQ_SETUP_TOKEN: admin,
       REGISTRATION_MODE:
         process.env.REGISTRATION_MODE ?? (fresh ? "open" : undefined),
       BIND: `127.0.0.1:${process.env.MASUNQ_DEV_PORT || 18181}`,

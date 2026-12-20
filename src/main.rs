@@ -1,3 +1,4 @@
+mod auth;
 mod identity;
 mod tools;
 mod web;
@@ -23,6 +24,10 @@ use uuid::Uuid;
 #[derive(Clone)]
 struct App {
     db: PgPool,
+    host: Option<String>,
+    secure: bool,
+    setup: Option<String>,
+    dummy: String,
     events: broadcast::Sender<(Uuid, Uuid)>,
 }
 fn internal(error: sqlx::Error) -> Status {
@@ -36,15 +41,6 @@ fn bearer(h: &HeaderMap) -> Result<&str, Status> {
         .ok_or(Status::UNAUTHORIZED)
 }
 impl App {
-    async fn actor(&self, h: &HeaderMap) -> Result<Uuid, Status> {
-        let token = bearer(h)?;
-        sqlx::query_scalar("select actor from credentials where digest=sha256($1)")
-            .bind(token.as_bytes())
-            .fetch_optional(&self.db)
-            .await
-            .map_err(internal)?
-            .ok_or(Status::UNAUTHORIZED)
-    }
     async fn read(
         &self,
         actor: Uuid,
@@ -54,46 +50,14 @@ impl App {
         sqlx::query_scalar("select json_build_object('id',id,'title',title,'body',body,'revision',revision) from versions where owner_id=$1 and id=$2 and ($3::int is null or revision=$3) order by revision desc limit 1").bind(actor).bind(id).bind(revision).fetch_optional(&self.db).await
     }
 }
-#[derive(serde::Deserialize)]
-struct Signup {
-    invite: Option<Uuid>,
-}
-async fn signup(
-    State(app): State<App>,
-    Json(input): Json<Signup>,
-) -> Result<(Status, Json<Value>), Status> {
-    let mut tx = app.db.begin().await.map_err(internal)?;
-    let id = Uuid::new_v4();
-    let token = Uuid::new_v4().to_string();
-    if let Some(invite) = input.invite {
-        sqlx::query("delete from invitations where token=$1 and expires<=now()")
-            .bind(invite)
-            .execute(&mut *tx)
-            .await
-            .map_err(internal)?;
-    }
-    if !sqlx::query_scalar::<_, bool>("select register_user($1,$2)")
-        .bind(id)
-        .bind(input.invite)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(internal)?
-    {
-        return Err(Status::FORBIDDEN);
-    }
-    sqlx::query("insert into credentials values(sha256($1),$2)")
-        .bind(token.as_bytes())
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(internal)?;
-    tx.commit().await.map_err(internal)?;
-    Ok((Status::CREATED, Json(json!({"id":id,"token":token}))))
-}
 async fn mcp(State(app): State<App>, req: Request) -> Result<Response, Status> {
-    let actor = app.mcp_actor(req.headers()).await?;
+    let actor = if req.uri().path() == "/api/tools" {
+        app.actor(req.headers()).await?
+    } else {
+        app.mcp_actor(req.headers()).await?
+    };
     let mut config = StreamableHttpServerConfig::default();
-    if let Ok(host) = env::var("MASUNQ_HOST") {
+    if let Some(host) = app.host.clone() {
         config.allowed_hosts.push(host);
     }
     let service = StreamableHttpService::new(
@@ -121,7 +85,7 @@ async fn live(State(app): State<App>, h: HeaderMap) -> Result<Response, Status> 
     let mut events = app.events.subscribe();
     let stream = async_stream::stream! {
     while let Ok((owner,id))=events.recv().await {
-    if owner==actor {yield Ok::<_,Infallible>(Event::default().data(id.to_string()));}
+    if owner==actor {if app.actor(&h).await.ok()!=Some(actor){break} yield Ok::<_,Infallible>(Event::default().data(id.to_string()));}
     }
     };
     Ok(Sse::new(stream)
@@ -145,8 +109,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     for (table, ddl) in [
         ("registration", include_str!("../db/schema.sql")),
-        ("credentials", include_str!("../db/workspace.sql")),
+        ("history", include_str!("../db/workspace.sql")),
         ("instance_owner", include_str!("../db/identity.sql")),
+        ("accounts", include_str!("../db/accounts.sql")),
     ] {
         if sqlx::query_scalar::<_, bool>("select to_regclass($1) is null")
             .bind(table)
@@ -156,7 +121,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             sqlx::raw_sql(ddl).execute(&mut *tx).await?;
         }
     }
-    identity::configure(&mut tx, env::var("MASUNQ_ADMIN_KEY").ok()).await?;
+    let setup = env::var("MASUNQ_SETUP_TOKEN").ok();
+    if setup
+        .as_ref()
+        .is_some_and(|s| s.len() < 32 || !s.bytes().all(|b| b.is_ascii_graphic()))
+    {
+        return Err("Use a random setup token of at least 32 characters".into());
+    }
+    if setup.is_none()
+        && !sqlx::query_scalar::<_, bool>(
+            "select exists(select from instance_owner join accounts using(actor))",
+        )
+        .fetch_one(&mut *tx)
+        .await?
+    {
+        return Err("Set MASUNQ_SETUP_TOKEN for the initial owner setup".into());
+    }
     if let Ok(mode) = env::var("REGISTRATION_MODE") {
         sqlx::query("update registration set mode=$1")
             .bind(mode)
@@ -164,12 +144,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await?;
     }
     tx.commit().await?;
+    let host = env::var("MASUNQ_HOST").ok();
+    let secure = host
+        .as_deref()
+        .is_some_and(|h| !matches!(h, "localhost" | "127.0.0.1" | "[::1]"));
+    let app = App {
+        db,
+        setup,
+        host,
+        secure,
+        dummy: auth::dummy().await,
+        events: broadcast::channel(128).0,
+    };
     let routes = Router::new()
         .route("/", get(web::index))
         .route("/live", get(web::index))
         .route("/s/{link}", get(web::index))
         .route("/a/{id}", get(web::index))
-        .route("/api/me", get(web::me))
+        .route("/api/me", get(auth::me).post(auth::profile))
+        .route("/api/auth", get(auth::info))
+        .route("/api/setup", post(auth::setup))
+        .route("/api/login", post(auth::login))
+        .route("/api/logout", post(auth::logout))
+        .route("/api/sessions", get(auth::sessions))
+        .route("/api/sessions/{id}", axum::routing::delete(auth::revoke))
+        .route("/api/password", post(auth::password))
+        .route("/api/tools", post(mcp))
         .route("/api/admin", get(identity::settings).post(identity::policy))
         .route("/api/admin/invites", post(identity::invite))
         .route(
@@ -183,19 +183,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/styles/{id}/share", post(web::share))
         .route("/api/starters", get(starters))
         .route("/mcp", post(mcp))
-        .route("/api/users", post(signup))
+        .route("/api/users", post(auth::signup))
         .route("/api/artifacts/{id}", get(artifact))
         .route("/api/events", get(live))
-        .with_state(App {
-            db,
-            events: broadcast::channel(128).0,
-        });
+        .layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            auth::protect,
+        ))
+        .with_state(app);
     let listener =
         tokio::net::TcpListener::bind(env::var("BIND").unwrap_or_else(|_| "127.0.0.1:8181".into()))
             .await?;
     println!("http://{}", listener.local_addr()?);
     let routes = routes.layer(axum::middleware::map_response(
         |mut r: Response| async move {
+            r.headers_mut().insert(
+                "x-frame-options",
+                axum::http::HeaderValue::from_static("DENY"),
+            );
             r.headers_mut().insert(
                 "cache-control",
                 axum::http::HeaderValue::from_static("no-store"),

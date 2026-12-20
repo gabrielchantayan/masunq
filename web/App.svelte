@@ -21,18 +21,15 @@
     BookOpen,
     SwatchBook,
   } from "@lucide/svelte";
+  import Auth from "./Auth.svelte";
   import Connections from "./Connections.svelte";
   import Frame from "./Frame.svelte";
-  import { api, tool, subscribe } from "./api";
+  import { type Profile, api, tool, subscribe } from "./api";
   import { examples } from "./examples";
   type Doc = { id: string; title: string; body: string; revision: number };
   type Style = { id?: string; name: string; markdown: string; mine?: boolean };
   let mode = $state("loading"),
-    token = $state(""),
-    invite = $state(
-      new URLSearchParams(location.hash.slice(1)).get("invite") || "",
-    ),
-    me = $state(""),
+    me = $state<Profile>(),
     error = $state(""),
     notice = $state(""),
     search = $state(""),
@@ -44,8 +41,7 @@
     source = $state(false),
     live = $state(false),
     paused = $state(false),
-    status = $state("Connecting"),
-    busy = $state(false);
+    status = $state("Connecting");
   let stars = $state<string[]>([]),
     files: HTMLInputElement,
     searchBox = $state<HTMLInputElement>()!,
@@ -67,7 +63,7 @@
   const origin = location.origin,
     shared = location.pathname.startsWith("/s/"),
     controller = new AbortController();
-  const key = () => `masunq-stars:${me}`;
+  const key = () => `masunq-stars:${me!.id}`;
   let choices = $derived([
     ...styles,
     ...starter.filter((s) => !styles.some((t) => t.name === s.name && t.mine)),
@@ -155,8 +151,19 @@
     if (request === viewRequest && !paused && latest)
       await view(latest.id, true);
   }
-  async function load() {
-    me = (await api("/api/me")).id;
+  async function load(demo = false) {
+    me = await api("/api/me");
+    if (!me) {
+      mode = "signin";
+      return;
+    }
+    if (location.hash)
+      history.replaceState({}, "", location.pathname + location.search);
+    mode = "loading";
+    if (demo) {
+      for (const { title, body } of [...examples].reverse())
+        await attempt(() => tool("create_artifact", { title, body }));
+    }
     stars = JSON.parse(localStorage.getItem(key()) || "[]");
     starter = await api("/api/starters");
     styles = await tool("list_styles");
@@ -174,24 +181,6 @@
       (s) => (status = s),
     );
   }
-  async function join(demo = false) {
-    busy = true;
-    try {
-      if (!token) {
-        const user = await api("/api/users", invite ? { invite } : {});
-        token = user.token;
-      }
-      if (invite) history.replaceState({}, "", location.pathname);
-      localStorage.setItem("masunq", token.trim());
-      if (demo) {
-        for (const { title, body } of [...examples].reverse())
-          await tool("create_artifact", { title, body });
-      }
-      await load();
-    } finally {
-      busy = false;
-    }
-  }
   onMount(() => {
     attempt(async () => {
       if (shared) {
@@ -203,9 +192,7 @@
         }
         return;
       }
-      mode = "signin";
-      if (localStorage.masunq) await load();
-      else if (location.search === "?demo") await join(true);
+      await load();
     });
     return () => controller.abort();
   });
@@ -291,7 +278,8 @@
 <svelte:window
   onkeydown={shortcut}
   onstorage={(e) => {
-    if (e.key === "masunq" || e.key === null) location.reload();
+    if (e.key === "masunq-auth" || e.key === "masunq" || e.key === null)
+      location.reload();
   }}
 />
 <div class={["shell", { light }]}>
@@ -366,25 +354,7 @@
     onchange={() => attempt(upload)}
   />
   <main class={{ wide: mode === "viewer" }}>
-    {#if mode === "signin"}<section class="login">
-        <h1>{busy ? "Opening library…" : "Sign in"}</h1>
-        {#if !busy}<p>
-            Enter your access key, or leave it blank to create a workspace.
-          </p>
-          <input
-            placeholder="Access key"
-            type="password"
-            bind:value={token}
-          />{#if !token}<input
-              placeholder="Invitation, if required"
-              bind:value={invite}
-            />{/if}<button
-            class="primary"
-            onclick={() => attempt(() => join())}
-          >
-            {token ? "Sign in" : "Create workspace"}
-          </button>{/if}
-      </section>
+    {#if mode === "signin"}<Auth {load} {attempt} />
     {:else if mode === "missing"}<h1>Link unavailable</h1>
     {:else if mode === "library"}
       <div class="row title">
@@ -568,7 +538,13 @@
         <button class="close" aria-label="Close" onclick={() => (panel = "")}>
           <X />
         </button>
-        {#if panel === "settings"}<Connections {me} {copy} {attempt} />
+        {#if panel === "settings" && me}<Connections
+            {me}
+            {copy}
+            {attempt}
+            {saved}
+            update={(profile) => (me = profile)}
+          />
         {:else}<h2>Public links</h2>
           <strong>{snapshot.title} · v{snapshot.revision}</strong>
           <p>

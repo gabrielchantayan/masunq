@@ -1,15 +1,33 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "./api";
+  import { api, checkPassword, type Profile } from "./api";
   let {
     me,
     copy,
+    saved,
+    update,
     attempt,
   }: {
-    me: string;
+    me: Profile;
+    saved: (message: string) => void;
+    update: (profile: Profile) => void;
     copy: (s: string) => Promise<void>;
     attempt: (cb: () => Promise<void>) => Promise<void>;
   } = $props();
+  type Session = {
+    id: string;
+    current: boolean;
+    created: string;
+    expires: string;
+    device: string;
+  };
+  let sessions = $state<Session[]>([]);
+  let display_name = $state(""),
+    email = $state(""),
+    avatar = $state(""),
+    current = $state(""),
+    password = $state(""),
+    confirm = $state("");
   type Agent = { name: string; id: string; last_used: string | null };
   type Policy = { mode: string; users: number; invites: string[] };
   let agents = $state<Agent[]>([]),
@@ -19,10 +37,16 @@
     pending = $state(false);
   async function refresh() {
     agents = await api("/api/agents");
-    if ((await api("/api/me")).admin) settings = await api("/api/admin");
+    if (me.admin) settings = await api("/api/admin");
   }
   onMount(() => {
+    display_name = me.display_name;
+    email = me.email ?? "";
+    avatar = me.avatar;
     attempt(refresh);
+    attempt(async () => {
+      sessions = await api("/api/sessions");
+    });
   });
   async function save(path: string, data?: object, method = "POST") {
     pending = true;
@@ -36,6 +60,35 @@
     } finally {
       pending = false;
     }
+  }
+  async function profile() {
+    if ([...avatar].length > 8)
+      throw Error("Avatar must be 8 characters or fewer");
+    const fields = {
+      display_name: display_name.trim(),
+      email: email || null,
+      avatar,
+    };
+    await api("/api/me", fields);
+    update({ ...me, ...fields });
+    saved("Profile saved");
+  }
+  function signedOut() {
+    localStorage.setItem("masunq-auth", String(Date.now()));
+    location.replace("/");
+  }
+  async function changePassword() {
+    checkPassword(password, confirm);
+    await api("/api/password", { current, password });
+    signedOut();
+  }
+  async function logout(all: boolean) {
+    await api("/api/logout", { all });
+    signedOut();
+  }
+  async function revoke(id: string) {
+    await api("/api/sessions/" + id, undefined, "DELETE");
+    sessions = sessions.filter((s) => s.id !== id);
   }
 </script>
 
@@ -134,18 +187,86 @@
 {/if}
 <hr />
 <h3>Account</h3>
-<p>Save your access key before signing out.</p>
-<button onclick={() => attempt(() => copy(localStorage.masunq))}>
-  Copy access key
-</button><button onclick={() => attempt(() => copy(me))}>Copy user ID</button>
-<button
-  onclick={() => {
-    localStorage.removeItem("masunq");
-    location.assign("/");
+<div class="row">
+  <strong>{me.avatar} {me.username}</strong><button
+    class="push"
+    onclick={() => attempt(() => copy(me.id))}
+  >
+    Copy user ID
+  </button>
+</div>
+<form
+  onsubmit={(e) => {
+    e.preventDefault();
+    attempt(profile);
   }}
 >
-  Sign out
-</button>
+  <label for="display-name">Display name</label>
+  <input id="display-name" required maxlength="80" bind:value={display_name} />
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="email" bind:value={email} />
+  <label for="avatar">Avatar</label>
+  <input id="avatar" placeholder="Emoji or initials" bind:value={avatar} />
+  <button class="primary" disabled={!display_name.trim()}>Save profile</button>
+</form>
+<hr />
+<h3>Active sessions</h3>
+{#each sessions as session}
+  <div class="row">
+    <div>
+      <strong>{session.current ? "This device" : session.device}</strong><br />
+      <small>
+        {new Date(session.created).toLocaleString()}<br />Expires {new Date(
+          session.expires,
+        ).toLocaleString()}
+      </small>
+    </div>
+    {#if !session.current}<button
+        class="push"
+        onclick={() => attempt(() => revoke(session.id))}
+      >
+        Revoke session
+      </button>{/if}
+  </div>
+{/each}
+<button onclick={() => attempt(() => logout(false))}>Sign out</button>
+<button onclick={() => attempt(() => logout(true))}>Sign out everywhere</button>
+<hr />
+<h3>Password</h3>
+<form
+  onsubmit={(e) => {
+    e.preventDefault();
+    attempt(changePassword);
+  }}
+>
+  <label for="current">Current password</label>
+  <input
+    id="current"
+    required
+    type="password"
+    autocomplete="current-password"
+    bind:value={current}
+  />
+  <label for="password">New password</label>
+  <input
+    id="password"
+    required
+    type="password"
+    autocomplete="new-password"
+    placeholder="12–256 bytes"
+    bind:value={password}
+  />
+  <label for="confirm">Confirm password</label>
+  <input
+    id="confirm"
+    required
+    type="password"
+    autocomplete="new-password"
+    bind:value={confirm}
+  />
+  <p>Changing your password signs you out everywhere.</p>
+  <button class="primary">Change password</button>
+</form>
 
 <style>
   input,
@@ -156,6 +277,10 @@
   }
   input {
     flex: 1;
+  }
+  form input {
+    width: 100%;
+    margin: 6px 0 12px;
   }
   button {
     white-space: nowrap;

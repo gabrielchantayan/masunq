@@ -65,10 +65,6 @@ pub async fn links(
 ) -> Result<Json<Vec<Value>>, Status> {
     Ok(Json(sqlx::query_scalar("select json_build_object('link',token,'revision',s.revision) from snapshots s join artifacts a on a.id=s.artifact_id where a.owner_id=$1 and a.id=$2").bind(app.actor(&h).await?).bind(id).fetch_all(&app.db).await.map_err(internal)?))
 }
-pub async fn me(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>, Status> {
-    let id = app.actor(&h).await?;
-    Ok(Json(json!({"id":id,"admin":app.is_owner(id).await?})))
-}
 #[derive(serde::Deserialize)]
 pub struct Grant {
     recipient: Uuid,

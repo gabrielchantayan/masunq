@@ -6,7 +6,7 @@ create table registration (
 );
 insert into registration (mode) values ('closed');
 
-create table invitations (token uuid primary key default gen_random_uuid());
+create table invitations (token uuid primary key default gen_random_uuid(), expires timestamptz not null default now()+interval '7 days');
 create table users (id uuid primary key);
 
 create function register_user(actor uuid, invite uuid default null)
@@ -15,7 +15,7 @@ declare policy text;
 begin
   select mode into policy from registration for share;
   if policy = 'invite-only' then
-    delete from invitations where token = invite;
+    delete from invitations where token = invite and expires > clock_timestamp();
     if not found then return false; end if;
   elsif policy is distinct from 'open' then
     return false;

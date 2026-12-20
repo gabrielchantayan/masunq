@@ -10,4 +10,3 @@ create table agents (
  last_used timestamptz,
  unique(actor,name)
 );
-alter table invitations add column expires timestamptz not null default now()+interval '7 days';

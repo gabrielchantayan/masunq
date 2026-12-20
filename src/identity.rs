@@ -6,49 +6,8 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-pub async fn configure(
-    tx: &mut Transaction<'_, Postgres>,
-    key: Option<String>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let owner: Option<Uuid> = sqlx::query_scalar("select actor from instance_owner")
-        .fetch_optional(&mut **tx)
-        .await?;
-    if let Some(id) = owner {
-        sqlx::query("delete from credentials where actor=$1")
-            .bind(id)
-            .execute(&mut **tx)
-            .await?;
-    }
-    if let Some(key) = key {
-        if key.len() < 32 || !key.bytes().all(|b| b.is_ascii_graphic()) {
-            return Err("MASUNQ_ADMIN_KEY must contain at least 32 printable ASCII characters without spaces".into());
-        }
-        let id = match owner {
-            Some(id) => id,
-            None => {
-                let id = Uuid::new_v4();
-                sqlx::query("insert into users(id) values($1)")
-                    .bind(id)
-                    .execute(&mut **tx)
-                    .await?;
-                sqlx::query("insert into instance_owner(actor) values($1)")
-                    .bind(id)
-                    .execute(&mut **tx)
-                    .await?;
-                id
-            }
-        };
-        sqlx::query("insert into credentials(actor,digest) values($1,sha256($2))")
-            .bind(id)
-            .bind(key.as_bytes())
-            .execute(&mut **tx)
-            .await?;
-    }
-    Ok(())
-}
 impl App {
     pub async fn is_owner(&self, id: Uuid) -> Result<bool, Status> {
         sqlx::query_scalar("select exists(select from instance_owner where actor=$1)")
@@ -65,20 +24,15 @@ impl App {
         }
     }
     pub async fn mcp_actor(&self, h: &HeaderMap) -> Result<Uuid, Status> {
-        match self.actor(h).await {
-            Err(Status::UNAUTHORIZED) => {
-                let key = super::bearer(h)?;
-                sqlx::query_scalar(
-                    "update agents set last_used=now() where digest=sha256($1) returning actor",
-                )
-                .bind(key.as_bytes())
-                .fetch_optional(&self.db)
-                .await
-                .map_err(internal)?
-                .ok_or(Status::UNAUTHORIZED)
-            }
-            other => other,
-        }
+        let key = super::bearer(h)?;
+        sqlx::query_scalar(
+            "update agents set last_used=now() where digest=sha256($1) returning actor",
+        )
+        .bind(key.as_bytes())
+        .fetch_optional(&self.db)
+        .await
+        .map_err(internal)?
+        .ok_or(Status::UNAUTHORIZED)
     }
 }
 pub async fn settings(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>, Status> {
