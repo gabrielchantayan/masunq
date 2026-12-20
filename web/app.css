@@ -325,8 +325,26 @@ textarea {
   border-radius: 8px;
   overflow: auto;
 }
+.stage:has(iframe) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
 .stage iframe {
   background: white;
+}
+.stage footer {
+  text-align: center;
+  font-size: 11px;
+}
+.stage footer a {
+  display: inline-block;
+  line-height: 24px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.stage footer a:hover {
+  color: var(--fg);
+  text-decoration: underline;
 }
 .stage:fullscreen {
   height: 100vh;

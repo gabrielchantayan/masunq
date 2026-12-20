@@ -6,7 +6,8 @@
     body,
     small = false,
   }: { title: string; body: string; small?: boolean } = $props();
-  const policy = `<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none';">`;
+  // Set the fragment base before base-uri 'none' blocks further base elements.
+  const policy = `<meta charset="UTF-8"><base href="about:srcdoc"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none';">`;
   function content(raw: string) {
     if (/^\s*</.test(raw)) return raw;
     return (

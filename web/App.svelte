@@ -601,7 +601,11 @@
           {#if current}{#if source}<pre>{current.body}</pre>{:else}{#key current}<Frame
                   title={current.title}
                   body={current.body}
-                />{/key}{/if}{/if}
+                />{/key}
+              <footer>
+                <a href="https://github.com/gabrielchantayan/masunq" target="_blank" rel="noreferrer">Masunq on GitHub</a>
+              </footer>
+            {/if}{/if}
         </div>
       {/snippet}
       {#if live}

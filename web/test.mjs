@@ -111,7 +111,7 @@ try {
   await page.locator("input[type=file]").setInputFiles({
     name: "Test.html",
     mimeType: "text/html",
-    buffer: Buffer.from("<h1>Local</h1>"),
+    buffer: Buffer.from('<h1>Local</h1><a href="#part">Jump</a><p id="part">Part</p>'),
   });
   await page
     .frameLocator('iframe[title="Test.html"]')
@@ -121,6 +121,18 @@ try {
     await page.locator("iframe").getAttribute("sandbox"),
     "allow-scripts",
   );
+  async function checkFooter(view) {
+    const link = view.locator("footer").getByRole("link", { name: "Masunq on GitHub" });
+    assert(await link.isVisible());
+    assert.equal(await link.getAttribute("href"), "https://github.com/gabrielchantayan/masunq");
+    assert.equal(await link.getAttribute("target"), "_blank");
+  }
+  await checkFooter(page);
+  const preview = page.frameLocator("iframe");
+  const parentURL = page.url();
+  await preview.getByText("Jump").click();
+  await preview.locator("#part:target").waitFor();
+  assert.equal(page.url(), parentURL);
   await click("Source");
   await page.getByText("<h1>Local</h1>").waitFor();
   await click("Preview");
@@ -174,6 +186,7 @@ try {
     .frameLocator("iframe")
     .getByText("Local")
     .waitFor({ timeout: 4000 });
+  await checkFooter(guest);
   await click("Revoke");
   await page
     .getByRole("button", { name: "Revoke" })
